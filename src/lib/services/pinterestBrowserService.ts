@@ -18,8 +18,8 @@ import { normalizeVideoKey } from '@/lib/utils/pinDeduplication';
 /** Pinterest'in pin detay sayfasında kullandığı benzer pin sorgusunun güncel hash'i */
 const RELATED_QUERY_HASH = '22d4b5f01f07c1be71875fc3555a98a630cb701ea7090b818d4dc456325515e6';
 
-/** Pinterest tek istekte en fazla 250 öneri döndürüyor (400+ => BookmarkPageSizeExceedsMaximum) */
-const DEFAULT_PAGE_SIZES = [250, 100, 25];
+/** Pinterest tek istekte en fazla 60-100 öneri döndürüyor */
+const DEFAULT_PAGE_SIZES = [60, 50, 25];
 
 const FALLBACK_MAX_VIDEOS = 60;
 const FALLBACK_MAX_CONCURRENT_PAGES = 2;
@@ -196,12 +196,39 @@ export class PinterestBrowserService {
     const proxyServer = (process.env.PINTEREST_PROXY_SERVER || '').trim();
     if (proxyServer) args.push(`--proxy-server=${proxyServer}`);
 
-    const browser = await puppeteer.launch({
+    // Kullanıcı oturumlu Chrome profil dizini (Pinterest bot ve giriş korumasını aşmak için)
+    const profileCandidates = [
+      process.env.PUPPETEER_USER_DATA_DIR,
+      '/root/.config/pinterest-automation-profile',
+      '/root/.config/google-chrome',
+    ].filter(Boolean) as string[];
+
+    let activeUserDataDir: string | undefined;
+    for (const p of profileCandidates) {
+      if (fs.existsSync(p)) {
+        activeUserDataDir = p;
+        break;
+      }
+    }
+    console.log('[DEBUG PinterestBrowserService] activeUserDataDir:', activeUserDataDir);
+
+    const launchOptions: any = {
       executablePath,
       headless: true,
       protocolTimeout: 180_000,
       args,
-    });
+    };
+    if (activeUserDataDir) {
+      try {
+        const lock = path.join(activeUserDataDir, 'SingletonLock');
+        if (fs.existsSync(lock)) fs.unlinkSync(lock);
+        const socket = path.join(activeUserDataDir, 'SingletonSocket');
+        if (fs.existsSync(socket)) fs.unlinkSync(socket);
+      } catch {}
+      launchOptions.userDataDir = activeUserDataDir;
+    }
+
+    const browser = await puppeteer.launch(launchOptions);
 
     this.browser = browser;
     browser.on('disconnected', () => {
@@ -292,9 +319,6 @@ export class PinterestBrowserService {
       page.setDefaultTimeout(PAGE_LOAD_TIMEOUT_MS);
 
       try {
-        await page.setUserAgent(
-          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/132.0.0.0 Safari/537.36'
-        );
         await page.setViewport({ width: 1280, height: 1600 });
 
         // Proxy kimlik doğrulaması (opsiyonel)
@@ -304,10 +328,13 @@ export class PinterestBrowserService {
           await page.authenticate({ username: proxyUser, password: proxyPass });
         }
 
-        // Daha önce alınmış Pinterest oturum çerezleri (opsiyonel)
-        const injectedCookies = this.buildCookiesFromEnv();
-        if (injectedCookies.length > 0) {
-          await page.setCookie(...injectedCookies);
+        // Daha önce alınmış Pinterest oturum çerezleri (profil dizini yoksa opsiyonel fallback)
+        const profileExists = fs.existsSync('/root/.config/pinterest-automation-profile') || fs.existsSync('/root/.config/google-chrome');
+        if (!profileExists) {
+          const injectedCookies = this.buildCookiesFromEnv();
+          if (injectedCookies.length > 0) {
+            await page.setCookie(...injectedCookies);
+          }
         }
 
         // Proxy kullanılıyorsa bant genişliği tasarrufu için görsel/font/medya istekleri engellenir
@@ -332,13 +359,14 @@ export class PinterestBrowserService {
       });
 
       // Çerezlerin (csrftoken) sayfa yanıtıyla oturmasını bekle
-      await new Promise((resolve) => setTimeout(resolve, 1200));
+      await new Promise((resolve) => setTimeout(resolve, 2000));
 
       let edges: RawRelatedPinNode[] = [];
       let lastErrorNote = '';
 
       for (const size of pageSizes) {
         const body = await this.requestRelatedPins(page, cleanPinId, size);
+        console.log('[DEBUG requestRelatedPins] size:', size, 'body len:', body?.length, 'sample:', body?.slice(0, 200));
         if (!body) {
           lastErrorNote = 'Pinterest boş yanıt döndürdü';
           continue;
@@ -464,20 +492,22 @@ export class PinterestBrowserService {
         async (pid: string, hash: string, cnt: number) => {
           const csrf = (document.cookie.match(/csrftoken=([^;]+)/) || [])[1] || '';
 
-          return await new Promise<string>((resolve) => {
-            const xhr = new XMLHttpRequest();
-            xhr.open('POST', '/_/graphql/', true);
-            xhr.setRequestHeader('Content-Type', 'application/json');
-            xhr.setRequestHeader('X-CSRFToken', csrf);
-            xhr.setRequestHeader('X-Pinterest-AppState', 'active');
-            xhr.setRequestHeader('X-Pinterest-GraphQL-Name', 'V3RelatedPinsForPinSeoQuery');
-            xhr.setRequestHeader('X-Pinterest-Source-Url', `/pin/${pid}/`);
-            xhr.timeout = 45000;
-            xhr.onload = () => resolve(xhr.responseText || '');
-            xhr.onerror = () => resolve('');
-            xhr.ontimeout = () => resolve('');
-            xhr.send(JSON.stringify({ queryHash: hash, variables: { pinId: pid, count: cnt } }));
-          });
+          try {
+            const r = await fetch('/_/graphql/', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': csrf,
+                'X-Pinterest-AppState': 'active',
+                'X-Pinterest-GraphQL-Name': 'GatedCloseupRelatedPinsFeedQuery',
+                'X-Pinterest-Source-Url': `/pin/${pid}/`
+              },
+              body: JSON.stringify({ queryHash: hash, variables: { pinId: pid, count: cnt } })
+            });
+            return await r.text();
+          } catch {
+            return null;
+          }
         },
         pinId,
         RELATED_QUERY_HASH,
@@ -528,13 +558,14 @@ export class PinterestBrowserService {
 
       const videoEntityId = node.videos?.entityId || '';
       const globalId = node.id || node.entityId || '';
+      const numericPinId = node.entityId || (node.id ? Buffer.from(node.id, 'base64').toString().replace(/^Pin:/i, '') : '');
+      const pinUrl = numericPinId ? `https://tr.pinterest.com/pin/${numericPinId}/` : (seedPinId ? `https://tr.pinterest.com/pin/${seedPinId}/` : '');
 
       results.push({
         // Video kimliği deterministik: aynı pin tekrar tarandığında aynı kayıt üretilir
         id: `pin-vid-${videoEntityId || videoKey.replace(/[^a-z0-9]/gi, '_').slice(-28) || Date.now()}`,
         title: node.title || node.grid_title || `${seedTitle} — Benzer Video #${results.length + 1}`,
-        // Benzer pinlerde numeric pin ID bulunmadığı için açılabilir Pinterest linki üretilemiyor
-        url: '',
+        url: pinUrl,
         thumbnail_url: thumbnailUrl,
         video_url: videoUrl,
         category,
