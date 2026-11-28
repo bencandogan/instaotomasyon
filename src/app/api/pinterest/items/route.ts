@@ -3,6 +3,16 @@ import { PlatformRepository } from '@/lib/store/repository';
 import { PinterestItem } from '@/types';
 import { deduplicatePins, getDeterministicPinId } from '@/lib/utils/pinDeduplication';
 
+const corsHeaders = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+};
+
+export async function OPTIONS() {
+  return new NextResponse(null, { status: 204, headers: corsHeaders });
+}
+
 export async function GET(req: Request) {
   try {
     const { searchParams } = new URL(req.url);
@@ -86,7 +96,7 @@ export async function POST(req: Request) {
         `${uniqueSaved.length} adet Pinterest içeriği doğrudan Ticari Kullanıma Uygun ve Onaylı olarak kaydedildi.`
       );
 
-      return NextResponse.json({ success: true, items: uniqueSaved, count: uniqueSaved.length });
+      return NextResponse.json({ success: true, items: uniqueSaved, count: uniqueSaved.length }, { headers: corsHeaders });
     }
 
     // Tekli kayıt
@@ -124,10 +134,10 @@ export async function POST(req: Request) {
       `Pinterest içeriği kaydedildi (Ticari Kullanıma Uygun): "${saved.pin_title}"`
     );
 
-    return NextResponse.json({ success: true, item: saved });
+    return NextResponse.json({ success: true, item: saved }, { headers: corsHeaders });
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err);
-    return NextResponse.json({ error: msg }, { status: 500 });
+    return NextResponse.json({ error: msg }, { status: 500, headers: corsHeaders });
   }
 }
 

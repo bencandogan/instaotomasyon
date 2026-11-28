@@ -28,7 +28,10 @@ import {
   Shuffle,
   CheckSquare,
   Square,
-  Download
+  Download,
+  Clipboard,
+  ClipboardCheck,
+  Code
 } from 'lucide-react';
 import {
   PinterestItem,
@@ -162,6 +165,55 @@ export function PinterestFinderView({
   const [savedUrls, setSavedUrls] = useState<string[]>([]);
   const [showSavedList, setShowSavedList] = useState(false);
   const [saveSuccessNotice, setSaveSuccessNotice] = useState(false);
+
+  // Panodan Hızlı İçe Aktarma State
+  const [showImportModal, setShowImportModal] = useState(false);
+  const [showSnippetModal, setShowSnippetModal] = useState(false);
+  const [importJsonText, setImportJsonText] = useState('');
+  const [isImporting, setIsImporting] = useState(false);
+
+  const handleQuickClipboardImport = async () => {
+    try {
+      const text = await navigator.clipboard.readText();
+      if (text && (text.trim().startsWith('[') || text.trim().startsWith('{'))) {
+        await processImportJson(text);
+      } else {
+        setShowImportModal(true);
+      }
+    } catch {
+      setShowImportModal(true);
+    }
+  };
+
+  const processImportJson = async (rawJson: string) => {
+    try {
+      setIsImporting(true);
+      const parsed = JSON.parse(rawJson);
+      const list = Array.isArray(parsed) ? parsed : (parsed.items || [parsed]);
+      if (!list || list.length === 0) {
+        alert('Geçerli video listesi bulunamadı.');
+        return;
+      }
+      const res = await fetch('/api/pinterest/items', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ items: list }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        alert(`🎉 Harika! ${data.count || list.length} adet Pinterest videosu başarıyla havuza eklendi!`);
+        setShowImportModal(false);
+        setImportJsonText('');
+        await onRefresh();
+      } else {
+        alert('Hata: ' + (data.error || 'Eklenemedi'));
+      }
+    } catch (e: any) {
+      alert('Geçersiz veri formatı: ' + e.message);
+    } finally {
+      setIsImporting(false);
+    }
+  };
 
   // Sayfa açıldığında veya yenilendiğinde kalıcı linkleri localStorage ve backend kasasından otomatik yükle
   React.useEffect(() => {
@@ -657,7 +709,28 @@ export function PinterestFinderView({
             </div>
           )}
 
-          <div className="flex justify-end pt-1">
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-zinc-800/60 mt-2">
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleQuickClipboardImport}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/30 text-xs font-semibold transition cursor-pointer shadow-sm"
+                title="Pinterest'ten kopyalanan videoları tek tıkla havuza ekle"
+              >
+                <Clipboard className="w-3.5 h-3.5" />
+                <span>📋 Panodaki Videoları İçe Aktar</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowSnippetModal(true)}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-zinc-800/80 hover:bg-zinc-700/80 text-zinc-300 border border-zinc-700 text-xs transition cursor-pointer"
+                title="Pinterest'ten tek tıkla 50+ video çekme kodu"
+              >
+                <Code className="w-3.5 h-3.5 text-rose-400" />
+                <span>Tek Tıkla Video Çekme Kodu</span>
+              </button>
+            </div>
+
             <button
               type="submit"
               disabled={isLoading || (!urlInput.trim() && savedUrls.length === 0)}
@@ -1196,6 +1269,183 @@ export function PinterestFinderView({
               >
                 <Save className="w-3.5 h-3.5" />
                 <span>Kaydet</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Panodan İçe Aktarma Modalı */}
+      {showImportModal && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
+          <div className="bg-zinc-900 border border-zinc-800 rounded-2xl max-w-lg w-full p-6 space-y-4 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-zinc-800 pb-3">
+              <div className="flex items-center gap-2">
+                <Clipboard className="w-5 h-5 text-emerald-400" />
+                <h3 className="text-base font-semibold text-white">Panodaki Videoları İçe Aktar</h3>
+              </div>
+              <button onClick={() => setShowImportModal(false)} className="p-1 text-zinc-400 hover:text-white">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <p className="text-xs text-zinc-400">
+              Pinterest'te çalıştırdığınız kodun panoya kopyaladığı video verisini buraya yapıştırıp doğrudan havuza ekleyin:
+            </p>
+            <textarea
+              rows={6}
+              value={importJsonText}
+              onChange={(e) => setImportJsonText(e.target.value)}
+              placeholder="Pinterest'ten kopyalanan JSON verisini buraya yapıştırın..."
+              className="w-full bg-zinc-800/80 border border-zinc-700 rounded-xl p-3 text-xs text-white font-mono focus:outline-none focus:border-emerald-500"
+            />
+            <div className="flex justify-between items-center gap-2 pt-2">
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    const text = await navigator.clipboard.readText();
+                    setImportJsonText(text);
+                  } catch (e: any) {
+                    alert('Panodan okuma izni verilemedi, lütfen kutucuğa doğrudan Ctrl+V yapın.');
+                  }
+                }}
+                className="px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs text-zinc-300"
+              >
+                Panodan Yapıştır
+              </button>
+              <div className="flex gap-2">
+                <button
+                  onClick={() => setShowImportModal(false)}
+                  className="px-4 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs text-zinc-300 font-medium"
+                >
+                  İptal
+                </button>
+                <button
+                  disabled={isImporting || !importJsonText.trim()}
+                  onClick={() => processImportJson(importJsonText)}
+                  className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs text-white font-medium flex items-center gap-1.5 disabled:opacity-50"
+                >
+                  {isImporting ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
+                  <span>Havuza Ekle</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Tek Tıkla Video Çekme Kodu Modalı */}
+      {showSnippetModal && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
+          <div className="bg-zinc-900 border border-zinc-800 rounded-2xl max-w-xl w-full p-6 space-y-4 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-zinc-800 pb-3">
+              <div className="flex items-center gap-2">
+                <Code className="w-5 h-5 text-rose-500" />
+                <h3 className="text-base font-semibold text-white">Pinterest Hızlı Video Çekme Kodu</h3>
+              </div>
+              <button onClick={() => setShowSnippetModal(false)} className="p-1 text-zinc-400 hover:text-white">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="text-xs text-zinc-300 space-y-2">
+              <p>
+                <strong>Nasıl Kullanılır?</strong>
+              </p>
+              <ol className="list-decimal list-inside space-y-1 text-zinc-400">
+                <li>Pinterest'te herhangi bir video sayfasına gidin (örn: <code className="text-rose-400">/pin/1083256516653451643/</code>).</li>
+                <li>Klavyeden <kbd className="bg-zinc-800 px-1 py-0.5 rounded border border-zinc-700">F12</kbd> tuşuna basıp <strong>Console</strong> sekmesine geçin.</li>
+                <li>Aşağıdaki kodu kopyalayıp Console'a yapıştırın ve <kbd className="bg-zinc-800 px-1 py-0.5 rounded border border-zinc-700">Enter</kbd>'a basın.</li>
+                <li>Kod, 50-100 adet doğrudan video önerisini anında hafızanıza (panonuza) kopyalayacaktır.</li>
+                <li>Buraya dönüp <strong>"📋 Panodaki Videoları İçe Aktar"</strong> butonuna tıklamanız yeterlidir!</li>
+              </ol>
+            </div>
+            <div className="relative">
+              <pre className="bg-zinc-950 p-3 rounded-xl border border-zinc-800 text-[11px] text-zinc-300 font-mono overflow-x-auto max-h-48 select-all">
+{`(async () => {
+  const pid = location.pathname.match(/\\/pin\\/(\\d+)/)?.[1];
+  if (!pid) return alert('Lütfen bir Pinterest pin sayfasında olun!');
+  const csrf = (document.cookie.match(/csrftoken=([^;]+)/) || [])[1] || '';
+  console.log('Video önerileri taranıyor...');
+  try {
+    const res = await fetch('/_/graphql/', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf, 'X-Pinterest-AppState': 'active', 'X-Pinterest-GraphQL-Name': 'GatedCloseupRelatedPinsFeedQuery', 'X-Pinterest-Source-Url': \`/pin/\${pid}/\` },
+      body: JSON.stringify({ queryHash: '22d4b5f01f07c1be71875fc3555a98a630cb701ea7090b818d4dc456325515e6', variables: { pinId: pid, count: 250 } })
+    });
+    const data = await res.json();
+    const edges = data?.data?.v3RelatedPinsForPinSeoQuery?.data?.connection?.edges || [];
+    const videos = edges.filter(e => e?.node?.videos?.videoList).map(e => {
+      const vList = e.node.videos.videoList;
+      const vUrl = vList.V_720P?.url || vList.V_EXP7?.url || Object.values(vList)[0]?.url;
+      const thumb = e.node.images_736x?.url || e.node.images_474x?.url || Object.values(e.node.images_orig || {})[0];
+      return {
+        pin_url: \`https://tr.pinterest.com/pin/\${e.node.entityId || e.node.id}/\`,
+        pin_title: e.node.title || e.node.grid_title || 'Pinterest Reels',
+        video_url: vUrl,
+        thumbnail_url: thumb,
+        category: 'Romantik görüntüler',
+        age_filter: '25–30 yaş görünümü',
+        usage_permission_status: 'Ticari kullanım uygun',
+        approval_status: 'approved'
+      };
+    }).filter(v => v.video_url);
+
+    if (videos.length === 0) return alert('Bu pin altında doğrudan video bulunamadı.');
+    copy(JSON.stringify(videos));
+    alert(\`🎉 HARİKA! \${videos.length} adet doğrudan video önerisi panonuza kopyalandı!\\n\\nŞimdi panelinize geçip "📋 Panodaki Videoları İçe Aktar" butonuna basınız!\`);
+  } catch (err) {
+    alert('Hata: ' + err.message);
+  }
+})();`}
+              </pre>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => {
+                  const code = `(async () => {
+  const pid = location.pathname.match(/\\/pin\\/(\\d+)/)?.[1];
+  if (!pid) return alert('Lütfen bir Pinterest pin sayfasında olun!');
+  const csrf = (document.cookie.match(/csrftoken=([^;]+)/) || [])[1] || '';
+  console.log('Video önerileri taranıyor...');
+  try {
+    const res = await fetch('/_/graphql/', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf, 'X-Pinterest-AppState': 'active', 'X-Pinterest-GraphQL-Name': 'GatedCloseupRelatedPinsFeedQuery', 'X-Pinterest-Source-Url': \`/pin/\${pid}/\` },
+      body: JSON.stringify({ queryHash: '22d4b5f01f07c1be71875fc3555a98a630cb701ea7090b818d4dc456325515e6', variables: { pinId: pid, count: 250 } })
+    });
+    const data = await res.json();
+    const edges = data?.data?.v3RelatedPinsForPinSeoQuery?.data?.connection?.edges || [];
+    const videos = edges.filter(e => e?.node?.videos?.videoList).map(e => {
+      const vList = e.node.videos.videoList;
+      const vUrl = vList.V_720P?.url || vList.V_EXP7?.url || Object.values(vList)[0]?.url;
+      const thumb = e.node.images_736x?.url || e.node.images_474x?.url || Object.values(e.node.images_orig || {})[0];
+      return {
+        pin_url: \`https://tr.pinterest.com/pin/\${e.node.entityId || e.node.id}/\`,
+        pin_title: e.node.title || e.node.grid_title || 'Pinterest Reels',
+        video_url: vUrl,
+        thumbnail_url: thumb,
+        category: 'Romantik görüntüler',
+        age_filter: '25–30 yaş görünümü',
+        usage_permission_status: 'Ticari kullanım uygun',
+        approval_status: 'approved'
+      };
+    }).filter(v => v.video_url);
+
+    if (videos.length === 0) return alert('Bu pin altında doğrudan video bulunamadı.');
+    copy(JSON.stringify(videos));
+    alert(\`🎉 HARİKA! \${videos.length} adet doğrudan video önerisi panonuza kopyalandı!\\n\\nŞimdi panelinize geçip "📋 Panodaki Videoları İçe Aktar" butonuna basınız!\`);
+  } catch (err) {
+    alert('Hata: ' + err.message);
+  }
+})();`;
+                  navigator.clipboard.writeText(code);
+                  alert('Kodu panonuza kopyalandı!');
+                }}
+                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-xs text-white font-medium flex items-center gap-1.5"
+              >
+                <Clipboard className="w-3.5 h-3.5" />
+                <span>Kodu Kopyala</span>
               </button>
             </div>
           </div>
