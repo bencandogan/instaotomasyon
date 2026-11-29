@@ -22,14 +22,21 @@ import {
   VolumeX,
   Sparkles
 } from 'lucide-react';
-import { GeneratedVideo, VideoCategoryType } from '@/types';
+import { GeneratedVideo, VideoCategoryType, InstagramAccount, BrandOutroSettings } from '@/types';
 import Hls from 'hls.js';
 
 function ReelsVideoPlayer({
   video,
+  brandSettings,
 }: {
   video: GeneratedVideo;
+  brandSettings?: BrandOutroSettings;
 }) {
+  const brandName = brandSettings?.brandName || 'Evlilik İlanları';
+  const logoUrl = brandSettings?.logoUrl;
+  const inVideoBadge = brandSettings?.inVideoBadgeText || `${brandName} • 📲 Profildeki Linkten İndir`;
+  const slogan = brandSettings?.slogan || 'Yeni başlangıçlara ilk adımını at.';
+  const linkPrompt = brandSettings?.profileLinkPrompt || '📲 Profildeki Linkten Hemen Ücretsiz İndir';
   const src = video.videoUrl;
   const poster = video.thumbnailUrl;
   const videoRef = React.useRef<HTMLVideoElement>(null);
@@ -203,8 +210,12 @@ function ReelsVideoPlayer({
 
         {/* Katman 1: Marka Logosu & Filigran (Sağ Üst) */}
         <div className="absolute top-3 right-3 z-20 flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-black/60 backdrop-blur-md border border-white/15 text-white shadow-xl pointer-events-none">
-          <span className="text-rose-400 text-sm">💍</span>
-          <span className="font-bold text-xs tracking-tight">Evlilik İlanları</span>
+          {logoUrl ? (
+            <img src={logoUrl} alt="Logo" className="w-4 h-4 rounded-full object-cover border border-white/40" />
+          ) : (
+            <span className="text-rose-400 text-sm">💍</span>
+          )}
+          <span className="font-bold text-xs tracking-tight">{brandName}</span>
         </div>
 
         {/* Katman 2: Telifsiz Müzik Rozeti (Sol Üst) */}
@@ -217,9 +228,13 @@ function ReelsVideoPlayer({
         {!isOutro && (
           <div className="absolute top-12 left-3 right-3 z-20 flex items-center justify-center pointer-events-none">
             <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-black/70 backdrop-blur-md border border-rose-500/40 text-white shadow-xl">
-              <span className="text-rose-400 text-xs animate-bounce">💍</span>
+              {logoUrl ? (
+                <img src={logoUrl} alt="Logo" className="w-3.5 h-3.5 rounded-full object-cover" />
+              ) : (
+                <span className="text-rose-400 text-xs animate-bounce">💍</span>
+              )}
               <span className="text-[11px] font-semibold tracking-tight text-zinc-100">
-                Evlilik İlanları • <span className="text-amber-300 font-bold">📲 Profildeki Linkten İndir</span>
+                {inVideoBadge}
               </span>
             </div>
           </div>
@@ -229,10 +244,14 @@ function ReelsVideoPlayer({
         {!isOutro && currentTime >= effectiveDuration * 0.35 && currentTime <= effectiveDuration * 0.75 && (
           <div className="absolute bottom-36 left-4 right-4 z-20 flex justify-center text-center pointer-events-none">
             <div className="bg-gradient-to-r from-rose-950/95 via-black/95 to-rose-950/95 border border-amber-400/50 px-4 py-2.5 rounded-2xl shadow-2xl backdrop-blur-md flex items-center gap-2.5">
-              <span className="text-lg">✨</span>
+              {logoUrl ? (
+                <img src={logoUrl} alt="Logo" className="w-7 h-7 rounded-xl object-cover border border-amber-400/50" />
+              ) : (
+                <span className="text-lg">✨</span>
+              )}
               <div className="text-left">
-                <p className="text-[11px] font-bold text-white leading-tight">Ciddi düşünen eş adayları seni bekliyor</p>
-                <p className="text-[10px] text-amber-300 font-medium">Profildeki bağlantıdan hemen ücretsiz katıl 💍</p>
+                <p className="text-[11px] font-bold text-white leading-tight">{slogan}</p>
+                <p className="text-[10px] text-amber-300 font-medium">{linkPrompt} 💍</p>
               </div>
             </div>
           </div>
@@ -252,17 +271,21 @@ function ReelsVideoPlayer({
         {/* Katman 6: Otomatik Reklam Sonu (Outro Kartı - Son 3.5 Saniye) */}
         {isOutro && (
           <div className="absolute inset-0 z-30 bg-gradient-to-b from-black/95 via-rose-950/90 to-black/95 flex flex-col items-center justify-center p-6 text-center animate-in fade-in duration-300 pointer-events-none">
-            <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-rose-500 to-pink-500 flex items-center justify-center text-2xl shadow-xl mb-3 border border-white/20">
-              💍
-            </div>
+            {logoUrl ? (
+              <img src={logoUrl} alt="Logo" className="w-16 h-16 rounded-2xl object-cover shadow-2xl mb-3 border border-white/20" />
+            ) : (
+              <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-rose-500 to-pink-500 flex items-center justify-center text-2xl shadow-xl mb-3 border border-white/20">
+                💍
+              </div>
+            )}
             <h3 className="text-base font-black text-white uppercase tracking-wider drop-shadow-md">
-              Evlilik İlanları Türkiye
+              {brandName}
             </h3>
             <p className="text-xs text-rose-200 mt-1 max-w-[220px] leading-relaxed font-medium">
-              Yeni başlangıçlara ilk adımını at.
+              {slogan}
             </p>
             <div className="mt-4 px-3.5 py-2 rounded-xl bg-amber-400/20 border border-amber-400/40 text-xs font-bold text-amber-300 shadow-lg">
-              📲 Profildeki Linkten Hemen Ücretsiz İndir
+              {linkPrompt}
             </div>
           </div>
         )}
@@ -357,6 +380,9 @@ function ReelsVideoPlayer({
 
 interface VideoLibraryProps {
   videos: GeneratedVideo[];
+  accounts?: InstagramAccount[];
+  activeAccount?: InstagramAccount | null;
+  brandSettings?: BrandOutroSettings | null;
   onPublishNow: (videoId: string) => Promise<void>;
   onAddToQueue: (videoId: string, time: string, slotLabel: string) => Promise<void>;
   onUpdateVideo: (videoId: string, updates: Partial<GeneratedVideo>) => Promise<void>;
@@ -367,6 +393,9 @@ interface VideoLibraryProps {
 
 export function VideoLibraryView({
   videos,
+  accounts = [],
+  activeAccount = null,
+  brandSettings = null,
   onPublishNow,
   onAddToQueue,
   onUpdateVideo,
@@ -374,6 +403,13 @@ export function VideoLibraryView({
   onRegenerate,
   isLoading,
 }: VideoLibraryProps) {
+  const [selectedAccountId, setSelectedAccountId] = useState<string>(
+    activeAccount?.id || (accounts[0]?.id ?? '')
+  );
+
+  const currentAccount = accounts.find((a) => a.id === selectedAccountId) || activeAccount;
+  const currentBrandSettings = currentAccount?.brandSettings || brandSettings || undefined;
+
   const [filterCategory, setFilterCategory] = useState<string>('all');
   const [filterStatus, setFilterStatus] = useState<string>('all');
   const [activePlayingVideo, setActivePlayingVideo] = useState<GeneratedVideo | null>(null);
@@ -420,7 +456,24 @@ export function VideoLibraryView({
         </div>
 
         {/* Filter Controls */}
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
+          {accounts && accounts.length > 0 && (
+            <div className="flex items-center gap-1.5 bg-zinc-850 border border-rose-500/30 rounded-xl px-3 py-1.5 shadow-sm">
+              <span className="text-[11px] text-zinc-400 font-medium">Önizleme Hesabı:</span>
+              <select
+                value={selectedAccountId}
+                onChange={(e) => setSelectedAccountId(e.target.value)}
+                className="bg-transparent text-xs text-rose-300 font-bold focus:outline-none cursor-pointer"
+              >
+                {accounts.map((acc) => (
+                  <option key={acc.id} value={acc.id} className="bg-zinc-900 text-white">
+                    {acc.name} ({acc.instagramUsername})
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
           <select
             value={filterCategory}
             onChange={(e) => setFilterCategory(e.target.value)}
@@ -619,7 +672,7 @@ export function VideoLibraryView({
               </button>
             </div>
             <div className="relative aspect-[9/16] bg-black">
-              <ReelsVideoPlayer video={activePlayingVideo} />
+              <ReelsVideoPlayer video={activePlayingVideo} brandSettings={currentBrandSettings} />
             </div>
             <div className="p-3 border-t border-zinc-800 flex items-center justify-between gap-2 bg-zinc-950">
               <a

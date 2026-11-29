@@ -1561,6 +1561,9 @@ export default function AdminDashboardPage() {
             {activeTab === 'video-library' && (
               <VideoLibraryView
                 videos={videos}
+                accounts={accounts}
+                activeAccount={activeAccount}
+                brandSettings={brandOutroSettings}
                 onPublishNow={handlePublishNow}
                 onAddToQueue={handleAddToQueue}
                 onUpdateVideo={handleUpdateVideo}
