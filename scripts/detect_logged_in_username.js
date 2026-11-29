@@ -43,34 +43,33 @@ async function detect() {
 
     console.log('[BILGI]', JSON.stringify(info, null, 2));
 
-    console.log('[DETECT] Instagram API kullanıcı sorgusu yapılıyor...');
-    const apiRes = await page.evaluate(async (userId) => {
-      try {
-        const r = await fetch(`/api/v1/users/${userId}/info/`, {
-          headers: {
-            'X-IG-App-ID': '936619743392459',
-            'X-Requested-With': 'XMLHttpRequest'
-          }
-        });
-        const data = await r.json();
-        return { status: r.status, data };
-      } catch (err) {
-        return { error: err.message };
+    const profileData = await page.evaluate(() => {
+      // Sol menüdeki profil ikonunun linkini bul
+      const allLinks = Array.from(document.querySelectorAll('a'));
+      for (const a of allLinks) {
+        const href = a.getAttribute('href');
+        const img = a.querySelector('img');
+        if (img && href && href.length > 2 && href.startsWith('/') && !href.startsWith('/explore') && !href.startsWith('/reels') && !href.startsWith('/stories')) {
+          return {
+            href: href.replace(/\//g, ''),
+            imgSrc: img.src
+          };
+        }
       }
-    }, info.rawUserId);
+      return null;
+    });
 
-    console.log('[API RESULT]', JSON.stringify(apiRes, null, 2));
+    console.log('[PROFILE ELEMENT DATA]', profileData);
+    let detectedUsername = profileData?.href || '';
 
-    let detectedUsername = apiRes?.data?.user?.username || '';
-    let fullName = apiRes?.data?.user?.full_name || '';
-
-    if (!detectedUsername) {
-      await page.screenshot({ path: '/tmp/insta_logged_in.png' });
-      console.log('[SCREENSHOT] /tmp/insta_logged_in.png kaydedildi.');
+    if (detectedUsername) {
+      await page.goto(`https://www.instagram.com/${detectedUsername}/`, { waitUntil: 'domcontentloaded' });
+      const fullTitle = await page.title();
+      console.log(`[PROFILE PAGE] Title: "${fullTitle}"`);
     }
 
-    console.log(`[TESPIT EDILEN HESAP]: @${detectedUsername} - "${fullName}" (ID: ${info.rawUserId})`);
-    return { username: detectedUsername, fullName, userId: info.rawUserId };
+    console.log(`[KESIN TESPIT EDILEN KULLANICI ADI]: @${detectedUsername} (ID: ${info.rawUserId})`);
+    return { username: detectedUsername, userId: info.rawUserId, imgSrc: profileData?.imgSrc };
 
   } finally {
     await browser.close();
