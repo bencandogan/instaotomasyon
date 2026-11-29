@@ -509,6 +509,7 @@ export class BrowserPublisher {
         for (const b of btns) {
           const text = (b as HTMLElement).innerText?.trim();
           if (
+            text?.includes('Add to your story') ||
             text?.includes('Hikayenize ekleyin') ||
             text?.includes('Your story') ||
             text?.includes('Paylaş') ||

@@ -628,16 +628,133 @@ export class InstagramService {
       } catch {
         domain = 'evlilikilanlari.net';
       }
-      const safeText = (linkText || 'Uygulamayi Indir').replace(/['"]/g, '').trim();
+      const safeText = (linkText || 'Uygulamayı İndir 📲').replace(/['"]/g, '').trim();
 
-      const filter = [
-        'scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920',
-        'drawbox=x=(w-620)/2:y=(h-120)/2:w=620:h=120:color=white@0.95:t=fill',
-        `drawtext=text='${safeText}':fontcolor=black:fontsize=42:x=(w-text_w)/2:y=(h-120)/2+36`,
-        `drawtext=text='${domain}':fontcolor=white@0.85:fontsize=24:x=(w-text_w)/2:y=(h-120)/2+145`
-      ].join(',');
-
-      execSync(`ffmpeg -y -i "${tempIn}" -vf "${filter}" -vframes 1 "${tempOut}"`, { stdio: 'pipe' });
+      // High-fidelity HTML render via Puppeteer first (matches dashboard preview exactly)
+      try {
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        const puppeteer = require('puppeteer-core');
+        const browser = await puppeteer.connect({ browserURL: 'http://127.0.0.1:9222' });
+        const page = await browser.newPage();
+        await page.setViewport({ width: 1080, height: 1920, deviceScaleFactor: 1 });
+        const imgSrc = 'data:image/jpeg;base64,' + buf.toString('base64');
+        const html = `<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    width: 1080px;
+    height: 1920px;
+    overflow: hidden;
+    position: relative;
+    background-color: #000;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, "Noto Color Emoji", sans-serif;
+  }
+  .bg-img {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 1080px;
+    height: 1920px;
+    object-fit: cover;
+  }
+  .vignette-top {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 240px;
+    background: linear-gradient(to bottom, rgba(0,0,0,0.5), transparent);
+    pointer-events: none;
+  }
+  .vignette-bottom {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    height: 280px;
+    background: linear-gradient(to top, rgba(0,0,0,0.6), transparent);
+    pointer-events: none;
+  }
+  .sticker-container {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%) rotate(-2deg);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    z-index: 10;
+  }
+  .sticker-pill {
+    background: #ffffff;
+    padding: 24px 44px;
+    border-radius: 9999px;
+    box-shadow: 0 16px 36px rgba(0,0,0,0.35), 0 4px 12px rgba(0,0,0,0.2);
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    border: 2px solid rgba(255,255,255,0.8);
+  }
+  .sticker-icon {
+    width: 38px;
+    height: 38px;
+    color: #007aff;
+  }
+  .sticker-text {
+    font-size: 38px;
+    font-weight: 800;
+    color: #1a1a1a;
+    letter-spacing: -0.5px;
+    white-space: nowrap;
+  }
+  .sticker-domain {
+    margin-top: 12px;
+    font-size: 22px;
+    font-weight: 600;
+    color: #ffffff;
+    text-shadow: 0 2px 8px rgba(0,0,0,0.8), 0 1px 3px rgba(0,0,0,0.9);
+    letter-spacing: 0.2px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    background: rgba(0,0,0,0.35);
+    padding: 4px 16px;
+    border-radius: 12px;
+    backdrop-filter: blur(8px);
+  }
+</style>
+</head>
+<body>
+  <img class="bg-img" src="${imgSrc}" />
+  <div class="vignette-top"></div>
+  <div class="vignette-bottom"></div>
+  <div class="sticker-container">
+    <div class="sticker-pill">
+      <svg class="sticker-icon" viewBox="0 0 24 24" fill="none" stroke="#007aff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
+        <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>
+      </svg>
+      <span class="sticker-text">${safeText}</span>
+    </div>
+    <div class="sticker-domain">${domain}</div>
+  </div>
+</body>
+</html>`;
+        await page.setContent(html, { waitUntil: 'networkidle0' });
+        await page.screenshot({ path: tempOut, type: 'jpeg', quality: 95 });
+        await page.close();
+        browser.disconnect();
+      } catch (puppeteerErr) {
+        console.warn('Puppeteer story sticker composite error, falling back to ffmpeg:', puppeteerErr);
+        const filter = [
+          'scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920',
+          'drawbox=x=(w-620)/2:y=(h-120)/2:w=620:h=120:color=white@0.95:t=fill',
+          `drawtext=text='${safeText}':fontcolor=black:fontsize=42:x=(w-text_w)/2:y=(h-120)/2+36`,
+          `drawtext=text='${domain}':fontcolor=white@0.85:fontsize=24:x=(w-text_w)/2:y=(h-120)/2+145`,
+        ].join(',');
+        execSync(`ffmpeg -y -i "${tempIn}" -vf "${filter}" -vframes 1 "${tempOut}"`, { stdio: 'pipe' });
+      }
 
       const storage = getAdminStorage();
       if (storage && fs.existsSync(tempOut)) {
