@@ -68,7 +68,16 @@ export class InstagramService {
 
     if (!response.ok) {
       const err = await response.json();
-      throw new Error(`Instagram Media Container Hatası: ${err.error?.message || JSON.stringify(err)}`);
+      const code = err.error?.code;
+      const subcode = err.error?.error_subcode;
+      const msg = err.error?.message || JSON.stringify(err);
+
+      if (subcode === 5258005 || msg.includes('API access blocked')) {
+        throw new Error(
+          `Meta API Erişimi Engellendi (Hata 200 / Subcode 5258005): Meta geliştirici hesabınızda olağandışı hareket/güvenlik doğrulaması gerekiyor veya Access Token bloke oldu. Lütfen developers.facebook.com adresine giriş yaparak hesabınızı onaylayın veya yeni bir Access Token üretip panelden güncelleyin.`
+        );
+      }
+      throw new Error(`Instagram Media Container Hatası: ${msg}`);
     }
 
     const data = await response.json();
@@ -166,9 +175,10 @@ export class InstagramService {
       };
     }
 
+    const activeAccount = await PlatformRepository.getActiveInstagramAccount();
     const settings = await PlatformRepository.getInstagramSettings();
-    const token = process.env.META_ACCESS_TOKEN || process.env.INSTAGRAM_ACCESS_TOKEN || DEFAULT_META_ACCESS_TOKEN;
-    const igUserId = process.env.INSTAGRAM_ACCOUNT_ID || settings.instagramAccountId || DEFAULT_INSTAGRAM_ACCOUNT_ID;
+    const token = activeAccount?.userAccessToken || process.env.META_ACCESS_TOKEN || process.env.INSTAGRAM_ACCESS_TOKEN || DEFAULT_META_ACCESS_TOKEN;
+    const igUserId = activeAccount?.instagramAccountId || process.env.INSTAGRAM_ACCOUNT_ID || settings.instagramAccountId || DEFAULT_INSTAGRAM_ACCOUNT_ID;
 
     const hasRealCredentials = Boolean(token && token.trim() !== '' && igUserId && igUserId.trim() !== '' && !settings.isTestMode);
 
@@ -348,7 +358,7 @@ export class InstagramService {
       }
     }
 
-    const token = process.env.META_ACCESS_TOKEN || process.env.INSTAGRAM_ACCESS_TOKEN || DEFAULT_META_ACCESS_TOKEN;
+    const token = acc?.userAccessToken || process.env.META_ACCESS_TOKEN || process.env.INSTAGRAM_ACCESS_TOKEN || DEFAULT_META_ACCESS_TOKEN;
     const igUserId = acc?.instagramAccountId || process.env.INSTAGRAM_ACCOUNT_ID || DEFAULT_INSTAGRAM_ACCOUNT_ID;
     const isTestMode = acc ? !acc.isConnected : true;
 
@@ -415,7 +425,12 @@ export class InstagramService {
       const containerRes = await fetch(containerUrl, { method: 'POST', body: params });
       if (!containerRes.ok) {
         const errJson = await containerRes.json();
-        throw new Error(errJson.error?.message || 'Story container oluşturulamadı');
+        const msg = errJson.error?.message || 'Story container oluşturulamadı';
+        const subcode = errJson.error?.error_subcode;
+        if (subcode === 5258005 || msg.includes('API access blocked')) {
+          throw new Error('Meta API Erişimi Engellendi (Hata 200 / Subcode 5258005): Meta geliştirici hesabınızda güvenlik doğrulaması gerekiyor veya Access Token bloke oldu. Lütfen developers.facebook.com üzerinden hesabınızı onaylayın.');
+        }
+        throw new Error(msg);
       }
 
       const containerData = await containerRes.json();

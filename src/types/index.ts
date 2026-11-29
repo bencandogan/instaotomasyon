@@ -136,6 +136,7 @@ export interface InstagramSettings {
   appIdMasked: string;
   appSecretMasked: string;
   userAccessTokenMasked: string;
+  userAccessToken?: string;
   isTestMode: boolean;
   activeAccountId?: string;
   updatedAt: string;
@@ -159,6 +160,7 @@ export interface InstagramAccount {
   appIdMasked?: string;
   appSecretMasked?: string;
   userAccessTokenMasked?: string;
+  userAccessToken?: string;
   isDefault: boolean;
   dailyTargetReels: number;
   categoryFocus?: string;
