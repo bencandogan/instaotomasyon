@@ -26,10 +26,11 @@ async function syncShortcuts() {
     accounts.push({ id: doc.id, ...doc.data() });
   });
 
-  for (const acc of accounts) {
+  accounts.forEach((acc, index) => {
     const accId = acc.id;
     const cleanUsername = (acc.instagramUsername || acc.name || accId).replace(/[^a-zA-Z0-9_@.-]/g, '_');
     const profileDir = path.join(profilesBaseDir, accId);
+    const debugPort = 9222 + index;
 
     if (!fs.existsSync(profileDir)) {
       fs.mkdirSync(profileDir, { recursive: true });
@@ -44,8 +45,8 @@ async function syncShortcuts() {
 Version=1.0
 Type=Application
 Name=Instagram - ${acc.name || acc.instagramUsername} (${cleanUsername})
-Comment=Tamamen Izole Instagram Profili (${accId})
-Exec=/usr/bin/google-chrome --user-data-dir=${profileDir} --no-sandbox --disable-dev-shm-usage --window-size=1280,900 https://www.instagram.com/
+Comment=Tamamen Izole Instagram Profili (${accId} - Port ${debugPort})
+Exec=/usr/bin/google-chrome --user-data-dir=${profileDir} --no-sandbox --disable-dev-shm-usage --remote-debugging-port=${debugPort} --window-size=1280,900 https://www.instagram.com/
 Icon=google-chrome
 Terminal=false
 StartupNotify=true
@@ -54,9 +55,9 @@ Categories=Network;WebBrowser;
 
       fs.writeFileSync(desktopFilePath, desktopContent, 'utf8');
       fs.chmodSync(desktopFilePath, '755');
-      console.log(`[OK] Masaüstü kısayolu oluşturuldu: ${desktopFilePath}`);
+      console.log(`[OK] Masaüstü kısayolu oluşturuldu (Port ${debugPort}): ${desktopFilePath}`);
     }
-  }
+  });
 
   console.log('[COMPLETED] Tüm izole tarayıcı profilleri ve masaüstü kısayolları hazır.');
 }
