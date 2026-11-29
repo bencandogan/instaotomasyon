@@ -340,9 +340,23 @@ export class BrowserPublisher {
       const captionBox = await page.$('div[role="textbox"][aria-label*="caption" i], div[role="textbox"]');
       if (captionBox) {
         await captionBox.click();
-        await new Promise((r) => setTimeout(r, 500));
-        await page.keyboard.type(fullCaption, { delay: 10 });
-        console.log(`[BROWSER_PUBLISH] Açıklama ve hashtagler başarıyla yazıldı!`);
+        await new Promise((r) => setTimeout(r, 800));
+
+        // Lexical / React contenteditable için en kararlı yöntem: execCommand insertText + keyboard fallback
+        const inserted = await page.evaluate((text) => {
+          const el = document.querySelector('div[role="textbox"][aria-label*="caption" i], div[role="textbox"]');
+          if (el) {
+            (el as HTMLElement).focus();
+            document.execCommand('selectAll', false, undefined);
+            return document.execCommand('insertText', false, text);
+          }
+          return false;
+        }, fullCaption);
+
+        if (!inserted) {
+          await page.keyboard.type(fullCaption, { delay: 15 });
+        }
+        console.log(`[BROWSER_PUBLISH] Açıklama ve hashtagler başarıyla yazıldı! (execCommand: ${inserted})`);
       } else {
         console.warn(`[BROWSER_PUBLISH] Açıklama alanı bulunamadı!`);
       }
