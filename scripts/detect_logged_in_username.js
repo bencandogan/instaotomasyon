@@ -43,18 +43,34 @@ async function detect() {
 
     console.log('[BILGI]', JSON.stringify(info, null, 2));
 
-    let detectedUsername = '';
-    if (info.profileLinks && info.profileLinks.length > 0) {
-      detectedUsername = info.profileLinks[0].replace(/\//g, '');
-    }
+    console.log('[DETECT] Instagram API kullanıcı sorgusu yapılıyor...');
+    const apiRes = await page.evaluate(async (userId) => {
+      try {
+        const r = await fetch(`/api/v1/users/${userId}/info/`, {
+          headers: {
+            'X-IG-App-ID': '936619743392459',
+            'X-Requested-With': 'XMLHttpRequest'
+          }
+        });
+        const data = await r.json();
+        return { status: r.status, data };
+      } catch (err) {
+        return { error: err.message };
+      }
+    }, info.rawUserId);
+
+    console.log('[API RESULT]', JSON.stringify(apiRes, null, 2));
+
+    let detectedUsername = apiRes?.data?.user?.username || '';
+    let fullName = apiRes?.data?.user?.full_name || '';
 
     if (!detectedUsername) {
-      // Profil sayfasına gidip title veya h2 oku
-      console.log('[DETECT] Profil bağlantısı taranıyor...');
+      await page.screenshot({ path: '/tmp/insta_logged_in.png' });
+      console.log('[SCREENSHOT] /tmp/insta_logged_in.png kaydedildi.');
     }
 
-    console.log(`[TESPIT EDILEN KULLANICI ADI]: @${detectedUsername || 'Bilinmiyor'} (ID: ${info.rawUserId})`);
-    return { username: detectedUsername, userId: info.rawUserId };
+    console.log(`[TESPIT EDILEN HESAP]: @${detectedUsername} - "${fullName}" (ID: ${info.rawUserId})`);
+    return { username: detectedUsername, fullName, userId: info.rawUserId };
 
   } finally {
     await browser.close();
