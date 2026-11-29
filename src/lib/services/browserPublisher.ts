@@ -316,43 +316,35 @@ export class BrowserPublisher {
       // 2. İleri (Kapak / Cover adımı)
       console.log(`[BROWSER_PUBLISH] 2. İleri (Kapak fotoğrafı) tıklanıyor...`);
       await page.evaluate(() => {
-        const btns = Array.from(document.querySelectorAll('button, div[role="button"]'));
+        const btns = Array.from(document.querySelectorAll('div[role="dialog"] button, div[role="dialog"] div[role="button"]'));
         const b = btns.find(btn => {
           const t = (btn as HTMLElement).innerText?.trim();
           return t === 'Next' || t === 'İleri';
         });
         if (b) (b as HTMLElement).click();
       });
-      await new Promise((r) => setTimeout(r, 2500));
+      
+      // 3. Açıklama Ekranının Yüklenmesini Bekle (Step 3: New reel / Açıklama)
+      console.log(`[BROWSER_PUBLISH] Açıklama kutusu (Add a caption...) bekleniyor...`);
+      try {
+        await page.waitForSelector('div[role="textbox"][aria-label*="caption" i], div[role="textbox"]', {
+          timeout: 15000,
+        });
+      } catch {
+        console.warn(`[BROWSER_PUBLISH] waitForSelector zaman aşımı, yine de denenecek...`);
+      }
+      await new Promise((r) => setTimeout(r, 1000));
 
-      // Açıklama ve hashtagleri yaz (Lexical editör uyumlu & klavye yedekli)
-      console.log(`[BROWSER_PUBLISH] Açıklama ve şiir/hashtagler yazılıyor...`);
-      const captionInserted = await page.evaluate((text) => {
-        const editor = document.querySelector(
-          'div[aria-label*="caption" i], div[aria-label*="açıklama" i], div[aria-label*="Açıklama" i], div[contenteditable="true"]'
-        ) as HTMLElement;
-        if (editor) {
-          editor.focus();
-          const ok = document.execCommand('insertText', false, text);
-          if (ok && editor.innerText.trim().length > 0) return true;
-          editor.innerText = text;
-          editor.dispatchEvent(new Event('input', { bubbles: true }));
-          editor.dispatchEvent(new Event('change', { bubbles: true }));
-          return editor.innerText.trim().length > 0;
-        }
-        return false;
-      }, fullCaption);
-
-      if (!captionInserted) {
-        const captionArea = await page.$(
-          'div[aria-label*="caption" i], div[aria-label*="açıklama" i], div[aria-label*="Açıklama" i], div[contenteditable="true"]'
-        );
-        if (captionArea) {
-          await captionArea.click();
-          await page.keyboard.type(fullCaption, { delay: 12 });
-        } else {
-          console.warn(`[BROWSER_PUBLISH] Açıklama alanı bulunamadı, doğrudan Paylaş'a geçiliyor.`);
-        }
+      // Açıklama, aşk şiiri ve hashtagleri yaz
+      console.log(`[BROWSER_PUBLISH] Açıklama kutusuna odaklanılıyor ve yazılıyor...`);
+      const captionBox = await page.$('div[role="textbox"][aria-label*="caption" i], div[role="textbox"]');
+      if (captionBox) {
+        await captionBox.click();
+        await new Promise((r) => setTimeout(r, 500));
+        await page.keyboard.type(fullCaption, { delay: 10 });
+        console.log(`[BROWSER_PUBLISH] Açıklama ve hashtagler başarıyla yazıldı!`);
+      } else {
+        console.warn(`[BROWSER_PUBLISH] Açıklama alanı bulunamadı!`);
       }
 
       await new Promise((r) => setTimeout(r, 2000));
