@@ -109,6 +109,24 @@ async function detect() {
       detectedUsername = profileData.href;
     }
 
+    if (dsUserId && !detectedUsername) {
+      try {
+        const apiUser = await page.evaluate(async (uid) => {
+          try {
+            const r = await fetch(`/api/v1/users/${uid}/info/`);
+            if (r.ok) {
+              const j = await r.json();
+              return j.user?.username;
+            }
+          } catch {}
+          return null;
+        }, dsUserId);
+        if (apiUser) {
+          detectedUsername = apiUser;
+        }
+      } catch {}
+    }
+
     if (detectedUsername) {
       console.log(`[KESIN TESPIT EDILEN KULLANICI ADI]: @${detectedUsername} (ID: ${dsUserId})`);
       console.log(`[PROFILE IMAGE]: ${profileData?.imgSrc || ''}`);

@@ -146,35 +146,41 @@ export function InstagramAccountView({
     resetForm();
   };
 
-  const handleQuickLogin = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleQuickLogin = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
     setIsSubmittingQuick(true);
     try {
-      const draftUsername = quickUsername.trim() || `hesap_${Date.now().toString().slice(-4)}`;
-      const draftName = quickAccountName.trim() || `@${draftUsername}`;
+      const newAccountId = `acc-${Date.now()}`;
+      const draftName = quickAccountName.trim() || 'Yeni Instagram Hesabı';
 
-      const res = await fetch('/api/auth/instagram/browser-login', {
+      const res = await fetch('/api/instagram/open-browser', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          username: draftUsername,
-          accountName: draftName,
+          accountId: newAccountId,
+          name: draftName,
           dailyTarget: quickDailyTarget,
           categoryFocus: quickCategory,
         }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Giriş hazırlanamadı.');
+      if (!res.ok) throw new Error(data.error || 'Tarayıcı açılamadı.');
 
-      const newAccountId = data.account?.id;
       setIsQuickLoginOpen(false);
-      setQuickUsername('');
       setQuickAccountName('');
 
-      // Sunucu ekranını aç ve canlı modalı göster!
-      if (newAccountId) {
-        await handleOpenServerBrowser(newAccountId, draftName);
-      }
+      const vncUrl = data.vncUrl || 'http://193.111.78.197:6080/vnc.html?autoconnect=true&resize=remote';
+      setActiveVncModal({
+        accountId: newAccountId,
+        accountName: draftName,
+        vncUrl,
+      });
+
+      setTestResult({
+        accountId: newAccountId,
+        success: true,
+        message: '🌐 Sunucuda sıfır Chrome penceresi açıldı! Ekranda Instagram hesabınıza giriş yapın veya yeni hesap oluşturun. Ardından "Oturumu Doğrula" butonuna basın.',
+      });
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
       setTestResult({
@@ -318,7 +324,7 @@ export function InstagramAccountView({
             className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 via-rose-500 to-purple-600 hover:opacity-95 text-white text-xs font-bold shadow-lg shadow-pink-950/40 transition disabled:opacity-50 cursor-pointer"
           >
             <Sparkles className="w-4 h-4 text-amber-200" />
-            <span>Instagram ile Giriş Yap</span>
+            <span>🌐 Yeni Hesap Ekle (Sıfır Tarayıcı Aç)</span>
           </button>
 
           <button
@@ -734,42 +740,30 @@ export function InstagramAccountView({
               </button>
             </div>
 
-            {/* Bilgilendirme Kutusu */}
-            <div className="p-3.5 rounded-xl bg-zinc-800/60 border border-zinc-700/80 space-y-1.5 text-xs">
-              <div className="flex items-center gap-2 text-cyan-400 font-semibold">
-                <Globe className="w-4 h-4" />
-                <span>Otomatik İzole Tarayıcı Koruması</span>
+            {/* Açıklama Kutusu */}
+            <div className="p-4 rounded-xl bg-purple-950/20 border border-purple-500/30 space-y-2 text-xs">
+              <div className="flex items-center gap-2 text-purple-300 font-bold text-sm">
+                <Globe className="w-4 h-4 text-pink-400" />
+                <span>Doğrudan Resmi Instagram Ekranı Açılır</span>
               </div>
-              <p className="text-[11px] text-zinc-300 leading-relaxed">
-                Her eklediğiniz hesap sistemde <strong>tamamen farklı bir tarayıcı oturumu ve User-Agent</strong> ile çalışır. Hesaplarınız asla birbiriyle çakışmaz ve 5 günlük Reels ile 24 saatlik Story otomasyonları otomatik aktif edilir.
+              <p className="text-zinc-300 leading-relaxed text-xs">
+                Şifrenizi panele yazmanıza gerek yoktur! Aşağıdaki butona bastığınızda sunucumuzda <strong>sıfır, tertemiz bir Google Chrome</strong> penceresi açılır ve doğrudan resmi Instagram giriş &amp; kayıt sayfası gelir.
               </p>
+              <ul className="list-disc list-inside space-y-1 text-zinc-300 text-[11px] pt-1">
+                <li>Mevcut hesabınızın kullanıcı adı ve şifresini yazıp <strong>Giriş Yapabilirsiniz</strong>.</li>
+                <li>Veya &quot;Hesabın yok mu? Kaydol&quot; diyerek <strong>sıfırdan yeni hesap açabilirsiniz</strong>.</li>
+                <li>Giriş tamamlandığında sistem kullanıcı adınızı otomatik okur ve hesabınızı panele bağlar.</li>
+              </ul>
             </div>
 
             <form onSubmit={handleQuickLogin} className="space-y-4">
               <div>
                 <label className="block text-xs font-medium text-zinc-300 mb-1">
-                  Instagram Kullanıcı Adınız <span className="text-rose-400">*</span>
-                </label>
-                <div className="relative">
-                  <span className="absolute left-3.5 top-2.5 text-xs text-zinc-500">@</span>
-                  <input
-                    type="text"
-                    required
-                    placeholder="ornek_hesap"
-                    value={quickUsername}
-                    onChange={(e) => setQuickUsername(e.target.value)}
-                    className="w-full bg-zinc-800/90 border border-zinc-700 rounded-xl pl-8 pr-3 py-2.5 text-xs text-white focus:outline-none focus:border-pink-500 font-mono"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-zinc-300 mb-1">
-                  Hesap İsmi / Başlığı (İsteğe Bağlı)
+                  Hesap İsmi / Etiketi (İsteğe Bağlı)
                 </label>
                 <input
                   type="text"
-                  placeholder="Örn: Evlilik İlanları - Ege Bölgesi"
+                  placeholder="Örn: 2. Sayfamız (Boş bırakırsanız Instagram kullanıcı adınız otomatik verilir)"
                   value={quickAccountName}
                   onChange={(e) => setQuickAccountName(e.target.value)}
                   className="w-full bg-zinc-800/90 border border-zinc-700 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-pink-500"
@@ -803,27 +797,14 @@ export function InstagramAccountView({
                 </div>
               </div>
 
-              {/* Otomatik Açılan Özellikler Özeti */}
-              <div className="space-y-1.5 p-3 rounded-xl bg-emerald-950/30 border border-emerald-500/20 text-[11px] text-emerald-300">
-                <div className="flex items-center gap-1.5 font-semibold">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-                  <span>Bu hesap için otomatik açılacak özellikler:</span>
-                </div>
-                <ul className="list-disc list-inside space-y-0.5 text-zinc-300 pl-1">
-                  <li>Günde 5 otomatik özgün Reels video montajı ve yayını</li>
-                  <li>24 saatte bir otomatik Story görseli ve link yayını</li>
-                  <li>Bağımsız, izole tarayıcı profili (Oturum / IP / Cookie güvenliği)</li>
-                </ul>
-              </div>
-
               <div className="flex flex-col gap-2 pt-2">
                 <button
                   type="submit"
                   disabled={isSubmittingQuick}
-                  className="w-full py-3 rounded-xl bg-gradient-to-r from-purple-600 via-pink-600 to-rose-600 hover:opacity-95 text-white text-xs font-bold shadow-lg shadow-pink-950/50 transition disabled:opacity-50 cursor-pointer flex items-center justify-center gap-2"
+                  className="w-full py-3.5 rounded-xl bg-gradient-to-r from-purple-600 via-pink-600 to-rose-600 hover:opacity-95 text-white text-xs font-bold shadow-lg shadow-pink-950/50 transition disabled:opacity-50 cursor-pointer flex items-center justify-center gap-2"
                 >
                   <Globe className="w-4 h-4" />
-                  <span>{isSubmittingQuick ? 'Sunucu Ekranı Açılıyor...' : '🌐 Sunucuda Web Sayfası Aç ve Giriş Yap'}</span>
+                  <span>{isSubmittingQuick ? 'Sıfır Chrome Başlatılıyor...' : '🚀 Sunucuda Sıfır Chrome Aç (Giriş Yap / Kayıt Ol)'}</span>
                 </button>
               </div>
             </form>
@@ -881,7 +862,7 @@ export function InstagramAccountView({
               <div className="text-xs text-zinc-300 flex items-center gap-2">
                 <Info className="w-4 h-4 text-amber-400 shrink-0" />
                 <span>
-                  Yukarıdaki ekranda Instagram hesabınıza giriş yapın. Giriş tamamlandığında aşağıdaki butona basın:
+                  Yukarıdaki ekranda Instagram hesabınıza giriş yapın veya yeni hesap oluşturun. Giriş tamamlandığında butona basın:
                 </span>
               </div>
               <div className="flex items-center gap-2.5 w-full sm:w-auto">
@@ -896,7 +877,7 @@ export function InstagramAccountView({
                     <CheckCircle2 className="w-4 h-4" />
                   )}
                   <span>
-                    {isVerifyingSession ? 'Oturum Tespit Ediliyor...' : '✅ Giriş Yaptım, Oturumu Doğrula ve Bağla'}
+                    {isVerifyingSession ? 'Oturum Tespit Ediliyor...' : '✅ Giriş Yaptım / Kayıt Oldum, Hesabı Bağla'}
                   </span>
                 </button>
                 <button

@@ -25,6 +25,10 @@ export async function POST(req: Request) {
       const acc = await PlatformRepository.getInstagramAccountById(accountId);
       if (acc) {
         acc.instagramUsername = username;
+        if (!acc.name || acc.name === 'Yeni Instagram Hesabı' || acc.name.startsWith('acc-')) {
+          acc.name = username;
+          acc.facebookPageName = username;
+        }
         if (userId) acc.instagramAccountId = userId;
         acc.isConnected = true;
         acc.isTestMode = false;
