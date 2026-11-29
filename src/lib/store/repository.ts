@@ -239,7 +239,7 @@ export const DEFAULT_BRAND_OUTRO_SETTINGS: BrandOutroSettings = {
   brandName: 'Evlilik İlanları Türkiye',
   slogan: 'Yeni başlangıçlara ilk adımını at.',
   callToAction: 'Şimdi keşfet.',
-  profileLinkPrompt: 'Profildeki linkten hemen ücretsiz indir 📲',
+  profileLinkPrompt: 'Profildeki linkten aramıza katıl 🤍',
   logoUrl: 'https://images.unsplash.com/photo-1515934751635-c81c6bc9a2d8?w=300&auto=format&fit=crop&q=80',
   googlePlayUrl: 'https://play.google.com/store/apps/details?id=com.evlilikilanlari.app',
   appStoreUrl: 'https://apps.apple.com/app/evlilik-ilanlari/id123456789',

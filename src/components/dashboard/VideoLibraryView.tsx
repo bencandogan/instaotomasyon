@@ -36,7 +36,7 @@ function ReelsVideoPlayer({
   const logoUrl = brandSettings?.logoUrl;
   const inVideoBadge = brandSettings?.inVideoBadgeText || `${brandName} • 📲 Profildeki Linkten İndir`;
   const slogan = brandSettings?.slogan || 'Yeni başlangıçlara ilk adımını at.';
-  const linkPrompt = brandSettings?.profileLinkPrompt || '📲 Profildeki Linkten Hemen Ücretsiz İndir';
+  const linkPrompt = brandSettings?.profileLinkPrompt || 'Profildeki linkten aramıza katıl 🤍';
   const src = video.videoUrl;
   const poster = video.thumbnailUrl;
   const videoRef = React.useRef<HTMLVideoElement>(null);
