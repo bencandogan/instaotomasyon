@@ -338,28 +338,27 @@ export class BrowserPublisher {
       // Açıklama, aşk şiiri ve hashtagleri yaz
       console.log(`[BROWSER_PUBLISH] Açıklama kutusuna odaklanılıyor ve yazılıyor...`);
       const captionBox = await page.$('div[role="textbox"][aria-label*="caption" i], div[role="textbox"]');
-      if (captionBox) {
-        await captionBox.click();
-        await new Promise((r) => setTimeout(r, 800));
-
-        // Lexical / React contenteditable için en kararlı yöntem: execCommand insertText + keyboard fallback
-        const inserted = await page.evaluate((text) => {
-          const el = document.querySelector('div[role="textbox"][aria-label*="caption" i], div[role="textbox"]');
-          if (el) {
-            (el as HTMLElement).focus();
-            document.execCommand('selectAll', false, undefined);
-            return document.execCommand('insertText', false, text);
-          }
-          return false;
-        }, fullCaption);
-
-        if (!inserted) {
-          await page.keyboard.type(fullCaption, { delay: 15 });
-        }
-        console.log(`[BROWSER_PUBLISH] Açıklama ve hashtagler başarıyla yazıldı! (execCommand: ${inserted})`);
-      } else {
-        console.warn(`[BROWSER_PUBLISH] Açıklama alanı bulunamadı!`);
+      if (!captionBox) {
+        throw new Error('Instagram açıklama (caption) kutusu bulunamadı. Spam önleme gereği paylaşım durduruldu.');
       }
+
+      await captionBox.click();
+      await new Promise((r) => setTimeout(r, 600));
+
+      // Doğrudan klavye simülasyonu ile React/Lexical editörüne gerçek tuş vuruşları gönder
+      await page.keyboard.type(fullCaption, { delay: 10 });
+      await new Promise((r) => setTimeout(r, 1000));
+
+      // KESİN DOĞRULAMA: Açıklamanın kutuya yazıldığını kontrol et (Asla açıklamasız paylaşılamaz!)
+      const typedCaption = await page.evaluate(() => {
+        const el = document.querySelector('div[role="textbox"][aria-label*="caption" i], div[role="textbox"]');
+        return el ? (el as HTMLElement).innerText?.trim() : '';
+      });
+
+      if (!typedCaption || typedCaption.length < 5) {
+        throw new Error('Açıklama metni Instagram kutusuna yazılamadı. Spam koruması nedeniyle paylaşım iptal edildi.');
+      }
+      console.log(`[BROWSER_PUBLISH] Açıklama ve hashtagler doğrulandı (${typedCaption.length} karakter).`);
 
       await new Promise((r) => setTimeout(r, 2000));
 
