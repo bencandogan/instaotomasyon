@@ -319,6 +319,19 @@ export class BrowserPublisher {
           isSuccess = true;
           break;
         }
+        if (
+          bodyText.includes("Post couldn't be shared") ||
+          bodyText.includes("could not be shared") ||
+          bodyText.includes("This user is inactive") ||
+          bodyText.includes("Confirm you're human") ||
+          bodyText.includes("Gönderin paylaşılamadı")
+        ) {
+          throw new Error('Instagram güvenlik uyarısı: Hesabınız için "Confirm you\'re human" (İnsan doğrulaması) gerekiyor. Lütfen paneldeki canlı tarayıcıdan (noVNC) "Continue" butonuna tıklayıp 30 saniyelik doğrulamayı tamamlayın.');
+        }
+      }
+
+      if (!isSuccess) {
+        throw new Error('Reels video paylaşımı Instagram tarafından onaylanamadı.');
       }
 
       const permalink = `https://www.instagram.com/`;
