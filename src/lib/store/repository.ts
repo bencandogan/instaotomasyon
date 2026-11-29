@@ -161,10 +161,10 @@ export const DEFAULT_COST_LIMITS: CostAndUsageLimits = {
 export const DEFAULT_INSTAGRAM_SETTINGS: InstagramSettings = {
   isConnected: true,
   accountType: 'BUSINESS',
-  instagramAccountId: '17841471565707771',
-  instagramUsername: '@havvakabakli56',
-  facebookPageId: '17841471565707771',
-  facebookPageName: 'havva kabaklı',
+  instagramAccountId: '70627299746',
+  instagramUsername: '@evlilik.ilanlari.apps',
+  facebookPageId: 'page_evlilik_ilanlari',
+  facebookPageName: 'Evlilik İlanları',
   tokenExpiresAt: new Date(Date.now() + 60 * 24 * 3600 * 1000).toISOString(),
   tokenDaysRemaining: 60,
   lastTokenRefresh: new Date().toISOString(),
@@ -182,11 +182,11 @@ export const DEFAULT_INSTAGRAM_SETTINGS: InstagramSettings = {
 export const DEFAULT_INSTAGRAM_ACCOUNTS: InstagramAccount[] = [
   {
     id: 'acc-main',
-    name: 'havva kabaklı',
-    instagramUsername: '@havvakabakli56',
-    instagramAccountId: '17841471565707771',
-    facebookPageId: '17841471565707771',
-    facebookPageName: 'havva kabaklı',
+    name: 'Evlilik İlanları (Ana Hesap)',
+    instagramUsername: '@evlilik.ilanlari.apps',
+    instagramAccountId: '70627299746',
+    facebookPageId: 'page_evlilik_ilanlari',
+    facebookPageName: 'Evlilik İlanları',
     accountType: 'BUSINESS',
     isConnected: true,
     isTestMode: false,
@@ -202,10 +202,10 @@ export const DEFAULT_INSTAGRAM_ACCOUNTS: InstagramAccount[] = [
     dailyTargetReels: 5,
     categoryFocus: 'Genel (Tüm Kategoriler)',
     notes: 'Birincil resmi marka hesabı',
-    browserProfileId: 'browser_iso_main',
-    browserFingerprint: 'Chrome 123 (İzole Ana Oturum - Webkit/537.36)',
+    browserProfileId: 'acc-main',
+    browserFingerprint: 'Chrome 132 (İzole Ana Oturum)',
     autoPublishEnabled: true,
-    autoStoryEnabled: false,
+    autoStoryEnabled: true,
     oauthConnected: true,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
@@ -606,16 +606,6 @@ export class PlatformRepository {
       // fallback
     }
 
-    const envAccId = process.env.INSTAGRAM_ACCOUNT_ID || '17841471565707771';
-    if (envAccId) {
-      settings.instagramAccountId = envAccId;
-      settings.isConnected = true;
-      settings.isTestMode = false;
-      settings.hasReelsPermission = true;
-      settings.hasInsightsPermission = true;
-      settings.instagramUsername = '@havvakabakli56';
-      settings.facebookPageName = 'havva kabaklı';
-    }
     return settings;
   }
 
@@ -744,15 +734,6 @@ export class PlatformRepository {
   static async getActiveInstagramAccount(): Promise<InstagramAccount> {
     const accounts = await this.getInstagramAccounts();
     const active = accounts.find((a) => a.isDefault) || accounts[0] || DEFAULT_INSTAGRAM_ACCOUNTS[0];
-    const envAccId = process.env.INSTAGRAM_ACCOUNT_ID || '17841471565707771';
-    if (envAccId) {
-      active.instagramAccountId = envAccId;
-      active.instagramUsername = '@havvakabakli56';
-      active.isConnected = true;
-      active.isTestMode = false;
-      active.hasReelsPermission = true;
-      active.hasInsightsPermission = true;
-    }
     return active;
   }
 

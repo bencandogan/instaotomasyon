@@ -4,7 +4,7 @@ import { PlatformRepository } from '@/lib/store/repository';
 
 export const DEFAULT_META_ACCESS_TOKEN =
   'EAAdsNu1E2wcBTJweRVQt8WbfDP3KD74Ht9b7T3WzAah4Tn34SE3dpdBXG5iDyyvZBsWVlG2a8U4zORIbGCGnRtM0jHZAVfJCopuOggiiIDeXHELtV5VV3g5ZCq9NS2uxgplANxvQZCnuBSLT65DajwnkFZBLS6ptjYohXedsqSZBvns2AaVuEyNuUGiVbOOmZCQwR8d2UmlEFbIA184u5wMZBKMlclqr4feXbbNiLBhSJxNqOPFcddHZChgZDZD';
-export const DEFAULT_INSTAGRAM_ACCOUNT_ID = '17841471565707771';
+export const DEFAULT_INSTAGRAM_ACCOUNT_ID = '70627299746';
 
 export interface PublishReelsResult {
   success: boolean;

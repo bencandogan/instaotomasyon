@@ -55,6 +55,8 @@ export function InstagramAccountView({
   const [isSubmittingQuick, setIsSubmittingQuick] = useState(false);
   const [editingAccount, setEditingAccount] = useState<InstagramAccount | null>(null);
   const [testResult, setTestResult] = useState<{ accountId?: string; message: string; success: boolean } | null>(null);
+  const [isOpeningBrowser, setIsOpeningBrowser] = useState<string | null>(null);
+  const [isVerifyingSession, setIsVerifyingSession] = useState<string | null>(null);
 
   // Form State for Add / Edit
   const [formState, setFormState] = useState({
@@ -209,6 +211,58 @@ export function InstagramAccountView({
     }
   };
 
+  const handleOpenServerBrowser = async (accountId: string) => {
+    setIsOpeningBrowser(accountId);
+    try {
+      const res = await fetch('/api/instagram/open-browser', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ accountId }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error);
+
+      window.open(data.vncUrl, '_blank', 'width=1280,height=900,menubar=no,toolbar=no');
+      setTestResult({
+        accountId,
+        success: true,
+        message: '🌐 Sunucu web ekranı yeni sekmede açıldı! Lütfen Instagram hesabınıza giriş yapın, ardından aşağıdaki "Oturumu Doğrula & Bağla" butonuna basın.',
+      });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setTestResult({ success: false, message: `Tarayıcı açılamadı: ${msg}` });
+    } finally {
+      setIsOpeningBrowser(null);
+    }
+  };
+
+  const handleVerifySession = async (accountId: string) => {
+    setIsVerifyingSession(accountId);
+    try {
+      const res = await fetch('/api/instagram/verify-session', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ accountId }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.message || data.error);
+
+      setTestResult({
+        accountId,
+        success: true,
+        message: `🎉 Oturum başarıyla doğrulandı: ${data.username}`,
+      });
+      setTimeout(() => {
+        window.location.reload();
+      }, 1000);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setTestResult({ success: false, message: `Doğrulama başarısız: ${msg}` });
+    } finally {
+      setIsVerifyingSession(null);
+    }
+  };
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -229,6 +283,14 @@ export function InstagramAccountView({
         </div>
 
         <div className="flex items-center gap-2.5 flex-wrap">
+          <button
+            onClick={() => handleOpenServerBrowser(activeAccount?.id || accounts[0]?.id || 'acc-main')}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-white border border-zinc-700 text-xs font-semibold shadow-sm transition cursor-pointer"
+          >
+            <Globe className="w-4 h-4 text-emerald-400" />
+            <span>🌐 Canlı Web Ekranı (noVNC)</span>
+          </button>
+
           <button
             onClick={() => setIsQuickLoginOpen(true)}
             disabled={accounts.length >= 10 || isLoading}
@@ -368,6 +430,24 @@ export function InstagramAccountView({
 
               {/* Action Buttons */}
               <div className="space-y-2 pt-2 border-t border-zinc-800/80">
+                <button
+                  onClick={() => handleOpenServerBrowser(acc.id)}
+                  disabled={isOpeningBrowser === acc.id}
+                  className="w-full py-2.5 rounded-xl bg-gradient-to-r from-pink-600 to-rose-600 hover:from-pink-500 hover:to-rose-500 text-white text-xs font-bold transition flex items-center justify-center gap-2 shadow-md cursor-pointer"
+                >
+                  <Globe className="w-4 h-4" />
+                  <span>{isOpeningBrowser === acc.id ? 'Web Ekranı Açılıyor...' : '🌐 Sunucuda Web Sayfası Aç (Giriş Yap)'}</span>
+                </button>
+
+                <button
+                  onClick={() => handleVerifySession(acc.id)}
+                  disabled={isVerifyingSession === acc.id}
+                  className="w-full py-2 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/30 text-xs font-semibold transition flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+                  <span>{isVerifyingSession === acc.id ? 'Kontrol Ediliyor...' : 'Oturumu Doğrula & Bağla'}</span>
+                </button>
+
                 {!isActive && (
                   <button
                     onClick={() => onSetActiveAccount(acc.id)}
