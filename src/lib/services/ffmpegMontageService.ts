@@ -42,6 +42,37 @@ export class FFmpegMontageService {
     return `${h}:${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}.${cs.toString().padStart(2, '0')}`;
   }
 
+  static generateFFmpegCommand(options: { inputVideoUrl?: string; watermarkText?: string } = {}) {
+    return {
+      filterComplex: `[0:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,drawtext=text='${options.watermarkText || 'Evlilik İlanları'}':fontsize=42:fontcolor=white:box=1:boxcolor=black@0.6:boxborderw=10:x=(w-text_w)/2:y=120[v]`,
+    };
+  }
+
+  static generateAssSubtitles(subtitles: MontageSub[] = []): string {
+    const header = `[Script Info]
+Title: Evlilik İlanları Reels
+ScriptType: v4.00+
+WrapStyle: 0
+ScaledBorderAndShadow: yes
+PlayResX: 1080
+PlayResY: 1920
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,DejaVu Sans,52,&H00FFFFFF,&H0000FFFF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,3.5,1.5,2,40,40,240,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+`;
+    let dialogue = '';
+    subtitles.forEach((s, idx) => {
+      const start = s.start ?? idx * 3;
+      const end = s.end ?? (idx + 1) * 3;
+      dialogue += `Dialogue: 0,${this.formatAssTime(start)},${this.formatAssTime(end)},Default,,0,0,0,,{\\b1}${this.cleanText(s.text)}{\\b0}\n`;
+    });
+    return header + dialogue;
+  }
+
   /**
    * Ham videoyu alır; 9:16 dikey kırpar, üzerine marka başlığını, Türkçe altyazıları,
    * outro kapanış çağrısını ve telifsiz romantik fon müziğini ekleyerek montajlar.
