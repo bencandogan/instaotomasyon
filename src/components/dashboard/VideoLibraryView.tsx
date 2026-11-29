@@ -600,11 +600,11 @@ export function VideoLibraryView({
                 <div className="pt-2 border-t border-zinc-800/80 flex items-center justify-between gap-1.5">
                   <div className="flex items-center gap-1">
                     <a
-                      href={video.videoUrl}
-                      download={`${video.title}.mp4`}
+                      href={`/api/video/download?id=${video.id}`}
+                      download={`${video.title || 'video'}.mp4`}
                       target="_blank"
                       rel="noopener noreferrer"
-                      title="Videoyu İndir (MP4)"
+                      title="Editlenmiş Videoyu İndir (MP4)"
                       className="p-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-emerald-400 hover:text-emerald-300 transition"
                     >
                       <Download className="w-3.5 h-3.5" />
@@ -694,14 +694,14 @@ export function VideoLibraryView({
             {/* Footer Buttons */}
             <div className="p-2.5 border-t border-zinc-800 flex items-center justify-between gap-1.5 bg-zinc-950 shrink-0">
               <a
-                href={activePlayingVideo.videoUrl}
-                download={`${activePlayingVideo.title}.mp4`}
+                href={`/api/video/download?id=${activePlayingVideo.id}`}
+                download={`${activePlayingVideo.title || 'video'}.mp4`}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="flex-1 py-2 px-2.5 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/30 text-[11px] font-semibold flex items-center justify-center gap-1.5 transition"
               >
                 <Download className="w-3.5 h-3.5" />
-                <span>İndir (MP4)</span>
+                <span>Montajlı İndir (MP4)</span>
               </a>
 
               <button
