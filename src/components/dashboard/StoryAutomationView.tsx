@@ -108,9 +108,9 @@ export function StoryAutomationView({
       isEnabled,
       dailyPublishTime,
       storyImageUrl,
-      storyLink,
-      linkText,
-      showLinkSticker,
+      storyLink: '',
+      linkText: '',
+      showLinkSticker: false,
     };
     try {
       localStorage.setItem('insta_story_settings', JSON.stringify(updated));
@@ -127,8 +127,8 @@ export function StoryAutomationView({
 
     await onPublishNow({
       imageUrl: storyImageUrl,
-      storyLink,
-      linkText,
+      storyLink: '',
+      linkText: '',
       accountId: selectedAccountId,
     });
   };
@@ -143,7 +143,7 @@ export function StoryAutomationView({
             Otomatik Instagram Story (Hikaye) Yayınlayıcı
           </h1>
           <p className="text-sm text-zinc-400 mt-1">
-            Kendi yükleyeceğiniz görselle, 24 saatte 1 kez belirlediğiniz saatte otomatik Story yayınlayın; bağlantı ve çıkartma butonunu ekleyin.
+            Kendi yükleyeceğiniz görselle, 24 saatte 1 kez belirlediğiniz saatte otomatik Story yayınlayın. Görselinizi dilediğiniz zaman güncelleyebilirsiniz.
           </p>
         </div>
 
@@ -264,63 +264,18 @@ export function StoryAutomationView({
               </div>
             </div>
 
-            {/* Target Link & Sticker */}
-            <div className="space-y-4 pt-2 border-t border-zinc-800/80">
-              <div>
-                <label className="block text-xs font-medium text-zinc-400 mb-1.5 flex items-center gap-1.5">
-                  <LinkIcon className="w-3.5 h-3.5 text-cyan-400" />
-                  Hikaye Bağlantısı (Link)
-                </label>
-                <input
-                  type="url"
-                  placeholder="https://play.google.com/store/apps/details?id=..."
-                  value={storyLink}
-                  onChange={(e) => setStoryLink(e.target.value)}
-                  className="w-full bg-zinc-800/80 border border-zinc-700 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-rose-500 font-mono"
-                />
-                <span className="text-[10px] text-zinc-500 mt-1 block">
-                  Kullanıcıların yönlendirileceği Google Play, web sitesi veya referans linki
-                </span>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-medium text-zinc-400 mb-1.5">
-                    Çıkartma Buton Metni (Link Sticker Text)
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="Uygulamayı İndir 📲"
-                    value={linkText}
-                    onChange={(e) => setLinkText(e.target.value)}
-                    className="w-full bg-zinc-800/80 border border-zinc-700 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-rose-500"
-                  />
-                </div>
-
-                <div className="flex items-center justify-between p-3 rounded-xl bg-zinc-800/40 border border-zinc-700/60 self-end">
-                  <div className="flex items-center gap-2">
-                    <Sparkles className="w-4 h-4 text-amber-400" />
-                    <div>
-                      <span className="text-xs font-medium text-white block">Görsel Çıkartma Rozeti</span>
-                      <span className="text-[10px] text-zinc-400">Görsel üstüne link sticker bas</span>
-                    </div>
-                  </div>
-                  <input
-                    type="checkbox"
-                    checked={showLinkSticker}
-                    onChange={(e) => setShowLinkSticker(e.target.checked)}
-                    className="w-4 h-4 rounded text-rose-600 bg-zinc-900 border-zinc-700 focus:ring-rose-500"
-                  />
-                </div>
-              </div>
-            </div>
-
             {/* Information Notice */}
-            <div className="p-3.5 rounded-xl bg-indigo-500/10 border border-indigo-500/20 text-indigo-300 text-xs flex items-start gap-2.5">
-              <Info className="w-4 h-4 text-indigo-400 mt-0.5 flex-shrink-0" />
-              <p className="text-[11px] leading-relaxed">
-                <strong>Meta Graph API Hikaye Standardı:</strong> Hikayeniz 24 saatte bir otomatik olarak Instagram hesabınızda yayınlanır. Belirlediğiniz link ve buton rozeti, Instagram'ın resmi çıkartma tasarımında görselin üzerine estetik olarak yerleştirilir ve profildeki indirme linkine yönlendirir.
-              </p>
+            <div className="p-4 rounded-xl bg-gradient-to-r from-rose-500/10 via-purple-500/10 to-indigo-500/10 border border-rose-500/20 text-xs flex items-start gap-3">
+              <Info className="w-4 h-4 text-rose-400 mt-0.5 flex-shrink-0" />
+              <div className="space-y-1.5 text-[11px] leading-relaxed">
+                <p className="font-semibold text-white">24 Saatlik Otomatik Hikaye Paylaşım Döngüsü:</p>
+                <p className="text-zinc-300">
+                  Yukarıda seçtiğiniz hikaye görseli her 24 saatte bir belirlediğiniz saatte (<strong className="text-rose-400">{dailyPublishTime}</strong>) otomatik olarak Instagram hesabınızda tam ekran kalitesinde yayınlanır.
+                </p>
+                <p className="text-zinc-400">
+                  ✅ <strong>Görsel Değiştirme Özgürlüğü:</strong> Siteden görseli dilediğiniz zaman değiştirebilirsiniz. Yeni görsel yükleyip kaydettiğinizde, otomasyon hiçbir kesintiye uğramadan sıradaki paylaşımını yeni görselinizle yapar.
+                </p>
+              </div>
             </div>
 
             {/* Action Buttons */}
@@ -422,22 +377,28 @@ export function StoryAutomationView({
             <div className="relative aspect-[9/16] w-full rounded-[38px] border-[6px] border-zinc-800 bg-zinc-950 overflow-hidden shadow-2xl flex flex-col justify-between">
               {/* Story Background Image */}
               {storyImageUrl && (
-                <img
-                  src={encodeURI(storyImageUrl).replace(/%25/g, '%')}
-                  alt="Story Preview"
-                  className="absolute inset-0 w-full h-full object-cover"
-                  onError={(e) => {
-                    // Fallback if image fails
-                    console.warn('Story image load failed, trying raw:', storyImageUrl);
-                  }}
-                />
+                <>
+                  <img
+                    src={encodeURI(storyImageUrl).replace(/%25/g, '%')}
+                    alt="Story Blur"
+                    className="absolute inset-0 w-full h-full object-cover filter blur-xl opacity-60 scale-110 pointer-events-none"
+                  />
+                  <img
+                    src={encodeURI(storyImageUrl).replace(/%25/g, '%')}
+                    alt="Story Preview"
+                    className="relative z-0 w-full h-full object-contain"
+                    onError={(e) => {
+                      console.warn('Story image load failed, trying raw:', storyImageUrl);
+                    }}
+                  />
+                </>
               )}
 
               {/* Instagram Story Gradient Vignette */}
-              <div className="absolute inset-0 bg-gradient-to-b from-black/60 via-transparent to-black/70 pointer-events-none" />
+              <div className="absolute inset-0 bg-gradient-to-b from-black/60 via-transparent to-black/70 pointer-events-none z-10" />
 
               {/* Instagram Story Top Header */}
-              <div className="relative z-10 p-3 pt-3.5 flex flex-col gap-1.5">
+              <div className="relative z-20 p-3 pt-3.5 flex flex-col gap-1.5">
                 {/* Progress bar line */}
                 <div className="w-full h-0.5 bg-white/30 rounded-full overflow-hidden">
                   <div className="w-2/3 h-full bg-white rounded-full animate-pulse" />
@@ -460,24 +421,8 @@ export function StoryAutomationView({
                 </div>
               </div>
 
-              {/* Center: Instagram Link Sticker Widget */}
-              {showLinkSticker && (
-                <div className="relative z-10 flex flex-col items-center justify-center p-4">
-                  <div className="px-4 py-2.5 rounded-full bg-white/95 text-black shadow-2xl border border-white/50 backdrop-blur-md flex items-center gap-2 hover:scale-105 transition cursor-pointer transform -rotate-2">
-                    <LinkIcon className="w-3.5 h-3.5 text-blue-600 stroke-[2.5]" />
-                    <span className="text-xs font-bold tracking-tight">
-                      {linkText || 'Uygulamayı İndir 📲'}
-                    </span>
-                  </div>
-
-                  <span className="text-[9px] text-white/80 mt-1.5 drop-shadow font-mono">
-                    {new URL(storyLink.startsWith('http') ? storyLink : 'https://' + storyLink).hostname}
-                  </span>
-                </div>
-              )}
-
               {/* Instagram Story Bottom Controls Bar */}
-              <div className="relative z-10 p-3 flex items-center justify-between gap-3 text-white">
+              <div className="relative z-20 p-3 flex items-center justify-between gap-3 text-white">
                 <div className="flex-1 rounded-full border border-white/40 bg-white/10 backdrop-blur-md px-3.5 py-1.5 text-[11px] text-white/80">
                   Mesaj gönder...
                 </div>
