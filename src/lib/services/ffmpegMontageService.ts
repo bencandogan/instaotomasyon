@@ -96,6 +96,19 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
       }
     }
 
+    // Uygulama logo dosyasını bul
+    const logoCandidates = [
+      path.join(process.cwd(), 'public', 'branding', 'evlilik_ilanlari_logo.jpg'),
+      '/var/www/instaotomasyon/public/branding/evlilik_ilanlari_logo.jpg',
+    ];
+    let logoPath: string | null = null;
+    for (const p of logoCandidates) {
+      if (fs.existsSync(p)) {
+        logoPath = p;
+        break;
+      }
+    }
+
     // Altyazı listesi hazırla
     const cleanSubs = subtitles.length > 0
       ? subtitles.map((s) => ({ ...s, text: this.cleanText(s.text) })).filter((s) => s.text.length > 0)
@@ -110,21 +123,22 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     const contentDuration = targetDuration - outroDuration;
     const step = contentDuration / cleanSubs.length;
 
-    // ASS dosyasını oluştur (Instagram tarzı şık kalın beyaz yazı + gölge)
+    // ASS dosyasını oluştur (Video Kütüphanesi ile birebir aynı: üst sabit reklam rozeti + alt kutulu altyazı)
     const assHeader = `[Script Info]
+Title: Evlilik İlanları Reels
 ScriptType: v4.00+
 PlayResX: 1080
 PlayResY: 1920
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Title,DejaVu Sans,44,&H00FFFFFF,&H000000FF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,3,2,8,30,30,120,1
-Style: Subtitle,DejaVu Sans,52,&H00FFFFFF,&H000000FF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,4,3,2,50,50,320,1
-Style: Outro,DejaVu Sans,54,&H0000FFFF,&H000000FF,&H00000000,&H90000000,-1,0,0,0,100,100,0,0,1,5,3,2,50,50,420,1
+Style: Badge,DejaVu Sans,36,&H00FFFFFF,&H000000FF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,3,14,0,8,40,40,80,1
+Style: Subtitle,DejaVu Sans,48,&H00FFFFFF,&H000000FF,&H00000000,&H90000000,-1,0,0,0,100,100,0,0,3,16,0,2,50,50,260,1
+Style: Outro,DejaVu Sans,52,&H0000FFFF,&H000000FF,&H00000000,&HA0000000,-1,0,0,0,100,100,0,0,3,20,0,2,50,50,380,1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
-Dialogue: 0,0:00:00.00,${this.formatAssTime(targetDuration)},Title,,0,0,0,,{\\b1}${this.cleanText(brandName)}{\\b0}
+Dialogue: 0,0:00:00.00,${this.formatAssTime(targetDuration)},Badge,,0,0,0,,{\\b1}${this.cleanText(brandName)} • Profildeki Linkten Indir{\\b0}
 `;
 
     const subEvents = cleanSubs.map((sub, idx) => {
@@ -138,16 +152,19 @@ Dialogue: 0,0:00:00.00,${this.formatAssTime(targetDuration)},Title,,0,0,0,,{\\b1
     const fullAss = `${assHeader}${subEvents.join('\n')}\n${outroEvent}\n`;
     fs.writeFileSync(assPath, fullAss, 'utf8');
 
-    console.log(`[FFMPEG_MONTAGE] Montaj başlatılıyor: ${inputPath} -> ${outputPath}`);
+    console.log(`[FFMPEG_MONTAGE] Montaj başlatılıyor (Logo: ${Boolean(logoPath)}, Müzik: ${Boolean(audioPath)}): ${inputPath} -> ${outputPath}`);
     const startTime = Date.now();
 
     try {
       let cmd = '';
-      if (audioPath) {
-        // Video + Romantik Fon Müziği + Altyazı + Fade Out
+      if (logoPath && audioPath) {
+        // Video + Logo (Dairesel Maskeli, Sağ Üst) + Romantik Fon Müziği + Kütüphane Formatında Altyazı
+        cmd = `ffmpeg -y -i "${inputPath}" -i "${logoPath}" -i "${audioPath}" -filter_complex "[1:v]scale=96:96,format=rgba,geq=r='r(X,Y)':a='if(lte(hypot(X-48,Y-48),48),255,0)'[logo];[0:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920[vbase];[vbase][logo]overlay=W-w-50:60,subtitles='${assPath}'[v];[2:a]volume=0.85,afade=t=out:st=${targetDuration - 1.5}:d=1.5[a]" -map "[v]" -map "[a]" -c:v libx264 -preset veryfast -crf 23 -c:a aac -b:a 192k -t ${targetDuration} "${outputPath}"`;
+      } else if (logoPath) {
+        cmd = `ffmpeg -y -i "${inputPath}" -i "${logoPath}" -filter_complex "[1:v]scale=96:96,format=rgba,geq=r='r(X,Y)':a='if(lte(hypot(X-48,Y-48),48),255,0)'[logo];[0:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920[vbase];[vbase][logo]overlay=W-w-50:60,subtitles='${assPath}'[v]" -map "[v]" -map 0:a? -c:v libx264 -preset veryfast -crf 23 -c:a aac -b:a 192k -t ${targetDuration} "${outputPath}"`;
+      } else if (audioPath) {
         cmd = `ffmpeg -y -i "${inputPath}" -i "${audioPath}" -filter_complex "[0:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,subtitles='${assPath}'[v];[1:a]volume=0.85,afade=t=out:st=${targetDuration - 1.5}:d=1.5[a]" -map "[v]" -map "[a]" -c:v libx264 -preset veryfast -crf 23 -c:a aac -b:a 192k -t ${targetDuration} "${outputPath}"`;
       } else {
-        // Yalnızca Video + Altyazı
         cmd = `ffmpeg -y -i "${inputPath}" -filter_complex "[0:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,subtitles='${assPath}'[v]" -map "[v]" -map 0:a? -c:v libx264 -preset veryfast -crf 23 -c:a aac -b:a 192k -t ${targetDuration} "${outputPath}"`;
       }
 
