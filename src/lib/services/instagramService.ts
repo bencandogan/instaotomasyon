@@ -2,6 +2,7 @@
 import { GeneratedVideo, InstagramSettings, StoryPublishItem } from '@/types';
 import { PlatformRepository } from '@/lib/store/repository';
 import { BrowserPublisher } from './browserPublisher';
+import { RomanticCaptionGenerator } from './romanticCaptionGenerator';
 
 export const DEFAULT_META_ACCESS_TOKEN =
   'EAAdsNu1E2wcBTJweRVQt8WbfDP3KD74Ht9b7T3WzAah4Tn34SE3dpdBXG5iDyyvZBsWVlG2a8U4zORIbGCGnRtM0jHZAVfJCopuOggiiIDeXHELtV5VV3g5ZCq9NS2uxgplANxvQZCnuBSLT65DajwnkFZBLS6ptjYohXedsqSZBvns2AaVuEyNuUGiVbOOmZCQwR8d2UmlEFbIA184u5wMZBKMlclqr4feXbbNiLBhSJxNqOPFcddHZChgZDZD';
@@ -226,8 +227,9 @@ export class InstagramService {
         videoId: video.id,
       });
 
-      // 1. Container oluştur
-      const fullCaption = `${video.caption}\n\n${video.hashtags.join(' ')}`;
+      // 1. Container oluştur (Spam önleyici özgün şiir/aşk cümlesi ile zenginleştir)
+      const enriched = RomanticCaptionGenerator.enrichCaptionIfNeeded(video.caption, video.hashtags);
+      const fullCaption = `${enriched.caption}\n\n${enriched.hashtags.join(' ')}`;
       const { containerId } = await this.createReelsContainer(igUserId, token!, video.videoUrl, fullCaption);
 
       // 2. İşlenme bekle

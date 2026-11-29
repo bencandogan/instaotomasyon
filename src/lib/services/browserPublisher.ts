@@ -3,11 +3,52 @@ import fs from 'fs';
 import path from 'path';
 import https from 'https';
 import http from 'http';
+import { execSync } from 'child_process';
 import { PlatformRepository } from '../store/repository';
 import { getAccountDebugPort } from '@/app/api/instagram/open-browser/route';
+import { RomanticCaptionGenerator } from './romanticCaptionGenerator';
+
+async function checkUrlHead(u: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    try {
+      const client = u.startsWith('https') ? https : http;
+      const req = client.request(u, { method: 'HEAD', timeout: 5000 }, (res) => {
+        resolve(res.statusCode === 200);
+      });
+      req.on('error', () => resolve(false));
+      req.end();
+    } catch {
+      resolve(false);
+    }
+  });
+}
+
+async function streamDownload(url: string, destPath: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const file = fs.createWriteStream(destPath);
+    const client = url.startsWith('https') ? https : http;
+    client.get(url, (response) => {
+      if (response.statusCode && response.statusCode >= 300 && response.statusCode < 400 && response.headers.location) {
+        return streamDownload(response.headers.location, destPath).then(resolve).catch(reject);
+      }
+      if (response.statusCode !== 200) {
+        fs.unlink(destPath, () => {});
+        return reject(new Error(`İndirme başarısız: HTTP ${response.statusCode}`));
+      }
+      response.pipe(file);
+      file.on('finish', () => {
+        file.close();
+        resolve();
+      });
+    }).on('error', (err) => {
+      fs.unlink(destPath, () => {});
+      reject(err);
+    });
+  });
+}
 
 async function downloadToTemp(url: string, extension: string): Promise<string> {
-  // Eğer zaten yerel dosya ise
+  // 1. Zaten yerel dosya ise
   if (url.startsWith('/') && fs.existsSync(url)) {
     return url;
   }
@@ -17,23 +58,54 @@ async function downloadToTemp(url: string, extension: string): Promise<string> {
   }
 
   const tempPath = path.join('/tmp', `insta_pub_${Date.now()}_${Math.random().toString(36).substring(2, 6)}.${extension}`);
-  return new Promise((resolve, reject) => {
-    const file = fs.createWriteStream(tempPath);
-    const client = url.startsWith('https') ? https : http;
-    client.get(url, (response) => {
-      if (response.statusCode && response.statusCode >= 300 && response.statusCode < 400 && response.headers.location) {
-        return downloadToTemp(response.headers.location, extension).then(resolve).catch(reject);
+
+  // 2. Pinterest HLS (.m3u8) tespiti ve yüksek çözünürlüklü MP4'e dönüştürme
+  if (url.includes('.m3u8') || url.includes('/videos/iht/hls/') || url.includes('/videos/mc/hls/')) {
+    console.log(`[DOWNLOAD] Pinterest HLS bağlantısı tespit edildi, MP4 kaynağı aranıyor: ${url}`);
+
+    // A. 720p doğrudan MP4 denemesi
+    const direct720p = url.replace(/\/videos\/(iht|mc)\/hls\//, '/videos/mc/720p/').replace('.m3u8', '.mp4');
+    const is720Available = await checkUrlHead(direct720p);
+    if (is720Available) {
+      console.log(`[DOWNLOAD] Pinterest 720p doğrudan MP4 bulundu, indiriliyor: ${direct720p}`);
+      try {
+        await streamDownload(direct720p, tempPath);
+        if (fs.existsSync(tempPath) && fs.statSync(tempPath).size > 50000) {
+          return tempPath;
+        }
+      } catch (e) {
+        console.warn(`[DOWNLOAD_720P_WARN] Doğrudan 720p indirme hatası, cmfv deneniyor:`, e);
       }
-      response.pipe(file);
-      file.on('finish', () => {
-        file.close();
-        resolve(tempPath);
-      });
-    }).on('error', (err) => {
-      fs.unlink(tempPath, () => {});
-      reject(err);
-    });
-  });
+    }
+
+    // B. cmfv (video) ve cmfa (ses) akışlarını birleştirme
+    const cmfvUrl = url.replace('.m3u8', '_720w.cmfv');
+    const cmfaUrl = url.replace('.m3u8', '_audio.cmfa');
+    const isCmfvAvailable = await checkUrlHead(cmfvUrl);
+    if (isCmfvAvailable) {
+      const isCmfaAvailable = await checkUrlHead(cmfaUrl);
+      console.log(`[DOWNLOAD] Pinterest .cmfv video akışı bulundu (Ses: ${isCmfaAvailable}), FFmpeg ile remux yapılıyor...`);
+      try {
+        if (isCmfaAvailable) {
+          execSync(`ffmpeg -y -i "${cmfvUrl}" -i "${cmfaUrl}" -c copy "${tempPath}"`, { timeout: 30000 });
+        } else {
+          execSync(`ffmpeg -y -i "${cmfvUrl}" -c copy "${tempPath}"`, { timeout: 30000 });
+        }
+        if (fs.existsSync(tempPath) && fs.statSync(tempPath).size > 50000) {
+          return tempPath;
+        }
+      } catch (e) {
+        console.warn(`[DOWNLOAD_REMUX_WARN] FFmpeg remux başarısız:`, e);
+      }
+    }
+  }
+
+  // 3. Standart doğrudan indirme
+  await streamDownload(url, tempPath);
+  if (!fs.existsSync(tempPath) || fs.statSync(tempPath).size < 1000) {
+    throw new Error(`Video dosyası indirilemedi veya geçersiz: ${url}`);
+  }
+  return tempPath;
 }
 
 export class BrowserPublisher {
@@ -85,7 +157,18 @@ export class BrowserPublisher {
     let tempVideoPath: string | null = null;
 
     try {
+      // 1. Zengin ve spam önleyici aşk şiiri/cümlesi ve hashtag hazırla
+      const enriched = RomanticCaptionGenerator.enrichCaptionIfNeeded(caption, hashtags);
+      const fullCaption = `${enriched.caption}\n\n${enriched.hashtags.join(' ')}`.trim();
+      console.log(`[BROWSER_PUBLISH] Hazırlanan Reels açıklaması:\n${fullCaption}`);
+
+      // 2. Videoyu yüksek kaliteli MP4 olarak hazırla
       tempVideoPath = await downloadToTemp(videoUrl, 'mp4');
+      let fileSize = 0;
+      try {
+        fileSize = fs.statSync(/*turbopackIgnore: true*/ tempVideoPath).size;
+      } catch {}
+      console.log(`[BROWSER_PUBLISH] Video hazır: ${tempVideoPath} (${(fileSize / (1024 * 1024)).toFixed(2)} MB)`);
 
       if (isConnected) {
         page = await browser.newPage();
@@ -119,77 +202,85 @@ export class BrowserPublisher {
 
       await new Promise((r) => setTimeout(r, 2000));
 
-      // Dosya yükleme inputunu bul
-      const fileInput = await page.$('input[type="file"]');
-      if (!fileInput) {
-        throw new Error('Video yükleme alanı (input[type="file"]) açılamadı.');
+      // Dosya Seçme / Yükleme (waitForFileChooser ile)
+      console.log(`[BROWSER_PUBLISH] Video dosyası yükleniyor: ${tempVideoPath}`);
+      try {
+        const [fileChooser] = await Promise.all([
+          page.waitForFileChooser({ timeout: 10000 }),
+          page.evaluate(() => {
+            const btns = Array.from(document.querySelectorAll('button'));
+            const selectBtn = btns.find(b => 
+              b.innerText?.includes('Select from computer') || 
+              b.innerText?.includes('Bilgisayardan seç')
+            );
+            if (selectBtn) {
+              selectBtn.click();
+            } else {
+              const d = document.querySelector('div[role="dialog"]');
+              (d as HTMLElement)?.click();
+            }
+          })
+        ]);
+        await fileChooser.accept([tempVideoPath]);
+      } catch {
+        // Fallback: input[type="file"] ile yükle
+        const fileInput = await page.$('input[type="file"]');
+        if (fileInput) {
+          await (fileInput as any).uploadFile(tempVideoPath);
+        } else {
+          throw new Error('Dosya yükleme penceresi açılamadı.');
+        }
       }
 
-      console.log(`[BROWSER_PUBLISH] Video dosyası yükleniyor: ${tempVideoPath}`);
-      await (fileInput as any).uploadFile(tempVideoPath);
-
-      // Yükleme sonrası diyaloğun geçişini bekle
+      // Yükleme ve video işleme geçişini bekle
+      console.log(`[BROWSER_PUBLISH] Video yüklendi, Reels önizleme geçişi bekleniyor...`);
       await new Promise((r) => setTimeout(r, 4000));
 
-      // Eğer "Videolar artık Reels olarak paylaşılıyor" uyarısı çıkarsa "Tamam" tıkla
-      const okButtons = await page.$$('button');
-      for (const btn of okButtons) {
-        const text = await page.evaluate((el) => el.innerText.trim(), btn);
-        if (text === 'Tamam' || text === 'OK' || text === 'Devam Et' || text === 'Continue') {
-          await btn.click().catch(() => {});
-          break;
-        }
-      }
-
-      // "İleri" / "Next" butonuna bas (Kırpma adımı)
-      await new Promise((r) => setTimeout(r, 2000));
-      let nextBtn = await page.waitForSelector(
-        'button:has-text("İleri"), button:has-text("Next"), div[role="button"]:has-text("İleri"), div[role="button"]:has-text("Next")',
-        { timeout: 15000 }
-      ).catch(() => null);
-
-      if (!nextBtn) {
-        // Fallback: tüm butonları tara
-        const allBtns = await page.$$('button, div[role="button"]');
-        for (const b of allBtns) {
-          const t = await page.evaluate((el) => el.innerText?.trim(), b);
-          if (t === 'İleri' || t === 'Next') {
-            nextBtn = b;
-            break;
-          }
-        }
-      }
-
-      if (nextBtn) {
-        await nextBtn.click();
-        await new Promise((r) => setTimeout(r, 2500));
-      }
-
-      // İkinci "İleri" (Kapak fotoğrafı adımı)
-      const secondNext = await page.evaluate(() => {
+      // "Video posts are now shared as reels" uyarısı varsa "OK" / "Tamam" tıkla
+      await page.evaluate(() => {
         const btns = Array.from(document.querySelectorAll('button, div[role="button"]'));
-        for (const b of btns) {
-          const text = (b as HTMLElement).innerText?.trim();
-          if (text === 'İleri' || text === 'Next') {
-            (b as HTMLElement).click();
-            return true;
-          }
-        }
-        return false;
+        const ok = btns.find(b => {
+          const t = (b as HTMLElement).innerText?.trim();
+          return t === 'OK' || t === 'Tamam' || t === 'Devam Et' || t === 'Continue';
+        });
+        if (ok) (ok as HTMLElement).click();
       });
+      await new Promise((r) => setTimeout(r, 2000));
 
-      if (secondNext) {
-        await new Promise((r) => setTimeout(r, 2500));
-      }
+      // 1. İleri (Kırpma / Crop adımı)
+      console.log(`[BROWSER_PUBLISH] 1. İleri (Kırpma) tıklanıyor...`);
+      await page.evaluate(() => {
+        const btns = Array.from(document.querySelectorAll('button, div[role="button"]'));
+        const b = btns.find(btn => {
+          const t = (btn as HTMLElement).innerText?.trim();
+          return t === 'Next' || t === 'İleri';
+        });
+        if (b) (b as HTMLElement).click();
+      });
+      await new Promise((r) => setTimeout(r, 2500));
+
+      // 2. İleri (Kapak / Cover adımı)
+      console.log(`[BROWSER_PUBLISH] 2. İleri (Kapak fotoğrafı) tıklanıyor...`);
+      await page.evaluate(() => {
+        const btns = Array.from(document.querySelectorAll('button, div[role="button"]'));
+        const b = btns.find(btn => {
+          const t = (btn as HTMLElement).innerText?.trim();
+          return t === 'Next' || t === 'İleri';
+        });
+        if (b) (b as HTMLElement).click();
+      });
+      await new Promise((r) => setTimeout(r, 2500));
 
       // Açıklama ve hashtagleri yaz
-      const fullCaption = `${caption}\n\n${hashtags.join(' ')}`.trim();
       console.log(`[BROWSER_PUBLISH] Açıklama yazılıyor...`);
-
-      const captionArea = await page.$('div[aria-label*="açıklama"], div[aria-label*="caption"], div[aria-label*="Açıklama"], div[contenteditable="true"]');
+      const captionArea = await page.$(
+        'div[aria-label*="caption"], div[aria-label*="açıklama"], div[aria-label*="Açıklama"], div[contenteditable="true"]'
+      );
       if (captionArea) {
         await captionArea.click();
-        await page.keyboard.type(fullCaption, { delay: 10 });
+        await page.keyboard.type(fullCaption, { delay: 12 });
+      } else {
+        console.warn(`[BROWSER_PUBLISH] Açıklama alanı bulunamadı, doğrudan Paylaş'a geçiliyor.`);
       }
 
       await new Promise((r) => setTimeout(r, 2000));
@@ -198,12 +289,13 @@ export class BrowserPublisher {
       console.log(`[BROWSER_PUBLISH] "Paylaş" butonuna tıklanıyor...`);
       const shared = await page.evaluate(() => {
         const btns = Array.from(document.querySelectorAll('button, div[role="button"]'));
-        for (const b of btns) {
-          const text = (b as HTMLElement).innerText?.trim();
-          if (text === 'Paylaş' || text === 'Share') {
-            (b as HTMLElement).click();
-            return true;
-          }
+        const b = btns.find(btn => {
+          const t = (btn as HTMLElement).innerText?.trim();
+          return t === 'Share' || t === 'Paylaş';
+        });
+        if (b) {
+          (b as HTMLElement).click();
+          return true;
         }
         return false;
       });
@@ -213,7 +305,7 @@ export class BrowserPublisher {
       }
 
       // Paylaşımın tamamlanmasını bekle (Reels video yüklemesi 15-45 sn sürebilir)
-      console.log(`[BROWSER_PUBLISH] Video Instagram sunucularına yükleniyor, lütfen bekleyin...`);
+      console.log(`[BROWSER_PUBLISH] Video Instagram Reels olarak yükleniyor, lütfen bekleyin...`);
       let isSuccess = false;
       for (let i = 0; i < 30; i++) {
         await new Promise((r) => setTimeout(r, 3000));
@@ -236,7 +328,7 @@ export class BrowserPublisher {
         'INSTAGRAM',
         'BROWSER_REELS_PUBLISHED',
         `Reels videosu tarayıcı oturumu üzerinden başarıyla yayınlandı (${accountId})`,
-        { accountId, caption: caption.substring(0, 50) }
+        { accountId, caption: fullCaption.substring(0, 80) }
       );
 
       return { success: true, permalink };

@@ -13,6 +13,7 @@ import { getAdminStorage } from '@/lib/firebase/admin';
 import { AIContentService } from '@/lib/services/aiContentService';
 import { PinterestBrowserService } from '@/lib/services/pinterestBrowserService';
 import { PinterestWorkerClient } from '@/lib/services/pinterestWorkerClient';
+import { RomanticCaptionGenerator } from '@/lib/services/romanticCaptionGenerator';
 
 export interface ScanUrlResult {
   pin_url: string;
@@ -770,13 +771,19 @@ export class PinterestService {
       ? `\n\n${outroSettings.slogan}\n📲 ${outroSettings.profileLinkPrompt}`
       : '\n\nCiddi ve güvenilir yuvanızı kurmak için Evlilik İlanları ailesine katılın. 💍';
 
+    const romanticCaption = RomanticCaptionGenerator.generateCaption({
+      category: item.category,
+      customTopic: item.pin_title,
+      includeCta: true,
+    });
+
     const caption = aiIdea?.caption
       ? `${aiIdea.caption}${outroCtaPrompt}`
-      : `Nasip bazen sakin bir sahil yürüyüşünde, bazen bir tebessümde gizlidir... ✨${outroCtaPrompt}\n\n#evlilik #ciddiilişki #evlilikilanlari #reels #keşfet #${item.category.replace(/\s+/g, '')}`;
+      : `${romanticCaption.caption}${outroCtaPrompt}`;
 
     const hashtags = aiIdea?.hashtags && aiIdea.hashtags.length > 0
-      ? Array.from(new Set([...aiIdea.hashtags, '#evlilik', '#evlilikilanlari', '#reels', `#${item.category.replace(/\s+/g, '')}`]))
-      : ['#evlilik', '#ciddiilişki', '#evlilikilanlari', '#reels', '#keşfet', `#${item.category.replace(/\s+/g, '')}`];
+      ? Array.from(new Set([...aiIdea.hashtags, ...romanticCaption.hashtags]))
+      : romanticCaption.hashtags;
 
     const modelName = outroSettings.isEnabled
       ? `FFmpeg 2-Part Reels (+ ${outroSettings.brandName} ${outroSettings.durationSeconds}s Outro)`
