@@ -183,7 +183,13 @@ export class BrowserPublisher {
       );
 
       console.log(`[BROWSER_PUBLISH] Instagram ana sayfasına gidiliyor (${accountId})...`);
-      await page.goto('https://www.instagram.com/', { waitUntil: 'networkidle2', timeout: 45000 });
+      if (!page.url().includes('instagram.com')) {
+        await page.goto('https://www.instagram.com/', { waitUntil: 'domcontentloaded', timeout: 30000 });
+      } else {
+        // Zaten Instagram'daysa hızlıca ana sayfaya git
+        await page.goto('https://www.instagram.com/', { waitUntil: 'domcontentloaded', timeout: 20000 }).catch(() => {});
+      }
+      await new Promise((r) => setTimeout(r, 2000));
 
       // "New post" / "Create" / "Oluştur" butonunu ara
       const newPostSvg = await page.$(
@@ -395,7 +401,8 @@ export class BrowserPublisher {
       );
 
       console.log(`[BROWSER_STORY] Instagram mobil ana sayfasına gidiliyor (${accountId})...`);
-      await page.goto('https://www.instagram.com/', { waitUntil: 'networkidle2', timeout: 45000 });
+      await page.goto('https://www.instagram.com/', { waitUntil: 'domcontentloaded', timeout: 30000 });
+      await new Promise((r) => setTimeout(r, 2000));
 
       // Story dosya yükleme inputunu bul (accept="image/jpeg" veya image/avif,...)
       const fileInputs = await page.$$('input[type="file"]');

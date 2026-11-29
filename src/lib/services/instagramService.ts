@@ -264,6 +264,7 @@ export class InstagramService {
     } catch (err: unknown) {
       const errorMsg = err instanceof Error ? err.message : String(err);
 
+      let lastError = errorMsg;
       // Fallback: Meta Graph API engellendiyse veya hata verdiyse, doğrudan sunucu tarayıcı oturumu ile paylaş!
       try {
         console.log(`[INSTAGRAM_FALLBACK] Meta API hatası (${errorMsg}). Doğrudan tarayıcı oturumu ile paylaşım deneniyor...`);
@@ -293,24 +294,28 @@ export class InstagramService {
             permalink: video.instagramPermalink,
             status: 'published',
           };
+        } else if (browserRes.error) {
+          lastError = `Tarayıcı Paylaşım Hatası: ${browserRes.error}`;
         }
       } catch (browserErr) {
+        const bMsg = browserErr instanceof Error ? browserErr.message : String(browserErr);
+        lastError = `Tarayıcı Paylaşım İstisnası: ${bMsg}`;
         console.error('[BROWSER_FALLBACK_FAILED]', browserErr);
       }
 
       video.status = 'failed';
-      video.errorMessage = errorMsg;
+      video.errorMessage = lastError;
       video.retryCount = (video.retryCount || 0) + 1;
       await PlatformRepository.saveVideo(video);
 
-      await PlatformRepository.log('ERROR', 'INSTAGRAM', 'PUBLISH_FAILED', `Reels yayınlanamadı: ${errorMsg}`, {
+      await PlatformRepository.log('ERROR', 'INSTAGRAM', 'PUBLISH_FAILED', `Reels yayınlanamadı: ${lastError}`, {
         videoId: video.id,
         retryCount: video.retryCount,
       });
 
       return {
         success: false,
-        error: errorMsg,
+        error: lastError,
         status: 'failed',
       };
     }
