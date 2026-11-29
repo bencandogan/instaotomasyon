@@ -661,39 +661,65 @@ export function VideoLibraryView({
         </div>
       )}
 
-      {/* Video Player Modal */}
+      {/* Video Player Modal (Kompakt ve Ekrana Tam Sığan Boyut) */}
       {activePlayingVideo && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
-          <div className="relative bg-zinc-900 border border-zinc-800 rounded-2xl max-w-sm w-full overflow-hidden shadow-2xl">
-            <div className="p-3 border-b border-zinc-800 flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-white truncate">{activePlayingVideo.title}</h3>
-              <button onClick={() => setActivePlayingVideo(null)} className="p-1 text-zinc-400 hover:text-white">
-                <X className="w-5 h-5" />
+        <div
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setActivePlayingVideo(null);
+          }}
+          className="fixed inset-0 z-[99999] bg-black/85 backdrop-blur-md flex items-center justify-center p-2 sm:p-4 overflow-y-auto"
+        >
+          <div className="relative bg-zinc-900 border border-zinc-700 rounded-2xl max-w-[320px] w-full flex flex-col shadow-2xl overflow-hidden my-auto max-h-[92vh]">
+            {/* Header */}
+            <div className="px-3.5 py-2.5 border-b border-zinc-800 bg-zinc-950/90 flex items-center justify-between shrink-0">
+              <h3 className="text-xs font-semibold text-white truncate max-w-[240px]">
+                {activePlayingVideo.title}
+              </h3>
+              <button
+                onClick={() => setActivePlayingVideo(null)}
+                className="p-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-400 hover:text-white transition cursor-pointer"
+                title="Kapat"
+              >
+                <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="relative aspect-[9/16] bg-black">
-              <ReelsVideoPlayer video={activePlayingVideo} brandSettings={currentBrandSettings} />
+
+            {/* Video Body */}
+            <div className="relative bg-black flex items-center justify-center overflow-hidden flex-1 min-h-0">
+              <div className="w-full aspect-[9/16] max-h-[calc(92vh-95px)] relative flex items-center justify-center">
+                <ReelsVideoPlayer video={activePlayingVideo} brandSettings={currentBrandSettings} />
+              </div>
             </div>
-            <div className="p-3 border-t border-zinc-800 flex items-center justify-between gap-2 bg-zinc-950">
+
+            {/* Footer Buttons */}
+            <div className="p-2.5 border-t border-zinc-800 flex items-center justify-between gap-1.5 bg-zinc-950 shrink-0">
               <a
                 href={activePlayingVideo.videoUrl}
                 download={`${activePlayingVideo.title}.mp4`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="px-3.5 py-2 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/30 text-xs font-semibold flex items-center gap-1.5 transition"
+                className="flex-1 py-2 px-2.5 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/30 text-[11px] font-semibold flex items-center justify-center gap-1.5 transition"
               >
-                <Download className="w-4 h-4" />
-                <span>Videoyu İndir (MP4)</span>
+                <Download className="w-3.5 h-3.5" />
+                <span>İndir (MP4)</span>
               </a>
+
               <button
                 onClick={() => {
                   setEditingVideo(activePlayingVideo);
                   setActivePlayingVideo(null);
                 }}
-                className="px-3.5 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border border-zinc-700 text-xs font-medium flex items-center gap-1.5 transition"
+                className="py-2 px-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border border-zinc-700 text-[11px] font-medium flex items-center justify-center gap-1.5 transition cursor-pointer"
               >
-                <Edit3 className="w-4 h-4 text-indigo-400" />
-                <span>Metni Düzenle</span>
+                <Edit3 className="w-3.5 h-3.5 text-indigo-400" />
+                <span>Düzenle</span>
+              </button>
+
+              <button
+                onClick={() => setActivePlayingVideo(null)}
+                className="py-2 px-2.5 rounded-xl bg-zinc-800/80 hover:bg-zinc-700 text-zinc-400 hover:text-white text-[11px] transition cursor-pointer"
+              >
+                Kapat
               </button>
             </div>
           </div>
