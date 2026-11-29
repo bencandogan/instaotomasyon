@@ -1,6 +1,7 @@
 // Evlilik İlanları - Resmi Meta Instagram Graph API Reels Yayınlayıcı
 import { GeneratedVideo, InstagramSettings, StoryPublishItem } from '@/types';
 import { PlatformRepository } from '@/lib/store/repository';
+import { BrowserPublisher } from './browserPublisher';
 
 export const DEFAULT_META_ACCESS_TOKEN =
   'EAAdsNu1E2wcBTJweRVQt8WbfDP3KD74Ht9b7T3WzAah4Tn34SE3dpdBXG5iDyyvZBsWVlG2a8U4zORIbGCGnRtM0jHZAVfJCopuOggiiIDeXHELtV5VV3g5ZCq9NS2uxgplANxvQZCnuBSLT65DajwnkFZBLS6ptjYohXedsqSZBvns2AaVuEyNuUGiVbOOmZCQwR8d2UmlEFbIA184u5wMZBKMlclqr4feXbbNiLBhSJxNqOPFcddHZChgZDZD';
@@ -260,6 +261,41 @@ export class InstagramService {
       };
     } catch (err: unknown) {
       const errorMsg = err instanceof Error ? err.message : String(err);
+
+      // Fallback: Meta Graph API engellendiyse veya hata verdiyse, doğrudan sunucu tarayıcı oturumu ile paylaş!
+      try {
+        console.log(`[INSTAGRAM_FALLBACK] Meta API hatası (${errorMsg}). Doğrudan tarayıcı oturumu ile paylaşım deneniyor...`);
+        const browserRes = await BrowserPublisher.publishReel({
+          accountId: activeAccount?.id || 'acc-main',
+          videoUrl: video.videoUrl,
+          caption: video.caption,
+          hashtags: video.hashtags,
+        });
+
+        if (browserRes.success) {
+          video.status = 'published';
+          video.instagramMediaId = `browser_${Date.now()}`;
+          video.instagramPermalink = browserRes.permalink || 'https://www.instagram.com/';
+          video.publishedAt = new Date().toISOString();
+          video.errorMessage = undefined;
+          await PlatformRepository.saveVideo(video);
+
+          await PlatformRepository.log('INFO', 'INSTAGRAM', 'BROWSER_PUBLISH_SUCCESS', `Reels tarayıcı oturumu ile başarıyla paylaşıldı: "${video.title}"`, {
+            videoId: video.id,
+            permalink: video.instagramPermalink,
+          });
+
+          return {
+            success: true,
+            instagramMediaId: video.instagramMediaId,
+            permalink: video.instagramPermalink,
+            status: 'published',
+          };
+        }
+      } catch (browserErr) {
+        console.error('[BROWSER_FALLBACK_FAILED]', browserErr);
+      }
+
       video.status = 'failed';
       video.errorMessage = errorMsg;
       video.retryCount = (video.retryCount || 0) + 1;
@@ -427,6 +463,59 @@ export class InstagramService {
         const errJson = await containerRes.json();
         const msg = errJson.error?.message || 'Story container oluşturulamadı';
         const subcode = errJson.error?.error_subcode;
+        
+        // Fallback: Meta API engellendiyse tarayıcı oturumu üzerinden yayınla
+        try {
+          console.log(`[STORY_FALLBACK] Meta API hatası (${msg}). Doğrudan tarayıcı oturumu ile Story paylaşımı deneniyor...`);
+          const browserStoryRes = await BrowserPublisher.publishStory({
+            accountId: acc?.id || 'acc-main',
+            imageUrl: finalImageUrl || options.imageUrl || '',
+            linkUrl: options.storyLink,
+            linkText: options.linkText,
+          });
+
+          if (browserStoryRes.success) {
+            const storyId = `browser_story_${Date.now()}`;
+            const permalink = `https://www.instagram.com/stories/${(acc?.instagramUsername || 'evlilik.ilanlari.apps').replace('@', '')}/`;
+            const historyItem: StoryPublishItem = {
+              id: `story-hist-${Date.now()}`,
+              accountId: acc?.id || 'acc-main',
+              accountUsername: acc?.instagramUsername || '@evlilik.ilanlari.apps',
+              imageUrl: finalImageUrl || options.imageUrl || '',
+              storyLink: options.storyLink || '',
+              linkText: options.linkText || 'Uygulamayı İndir 📲',
+              publishedAt: now,
+              status: 'published',
+              instagramStoryId: storyId,
+            };
+
+            await PlatformRepository.saveStoryHistoryItem(historyItem);
+            await PlatformRepository.saveStorySettings(
+              {
+                lastPublishedAt: now,
+                nextScheduledAt: new Date(Date.now() + 24 * 3600 * 1000).toISOString(),
+              },
+              acc?.id
+            );
+
+            await PlatformRepository.log(
+              'INFO',
+              'INSTAGRAM',
+              'BROWSER_STORY_SUCCESS',
+              `24 saatlik otomatik Instagram Story tarayıcı üzerinden paylaşıldı: "${options.storyLink}"`,
+              { storyId, account: acc?.instagramUsername }
+            );
+
+            return {
+              success: true,
+              storyId,
+              permalink,
+            };
+          }
+        } catch (bStoryErr) {
+          console.error('[BROWSER_STORY_FALLBACK_FAILED]', bStoryErr);
+        }
+
         if (subcode === 5258005 || msg.includes('API access blocked')) {
           throw new Error('Meta API Erişimi Engellendi (Hata 200 / Subcode 5258005): Meta geliştirici hesabınızda güvenlik doğrulaması gerekiyor veya Access Token bloke oldu. Lütfen developers.facebook.com üzerinden hesabınızı onaylayın.');
         }

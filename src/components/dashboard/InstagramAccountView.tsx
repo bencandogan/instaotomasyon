@@ -21,7 +21,9 @@ import {
   Layers,
   Sparkles,
   Eye,
-  EyeOff
+  EyeOff,
+  X,
+  Info
 } from 'lucide-react';
 import { InstagramIcon } from '@/components/icons/InstagramIcon';
 import { InstagramAccount } from '@/types';
@@ -57,6 +59,7 @@ export function InstagramAccountView({
   const [testResult, setTestResult] = useState<{ accountId?: string; message: string; success: boolean } | null>(null);
   const [isOpeningBrowser, setIsOpeningBrowser] = useState<string | null>(null);
   const [isVerifyingSession, setIsVerifyingSession] = useState<string | null>(null);
+  const [activeVncModal, setActiveVncModal] = useState<{ accountId: string; accountName: string; vncUrl: string } | null>(null);
 
   // Form State for Add / Edit
   const [formState, setFormState] = useState({
@@ -145,38 +148,38 @@ export function InstagramAccountView({
 
   const handleQuickLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!quickUsername.trim()) return;
     setIsSubmittingQuick(true);
     try {
+      const draftUsername = quickUsername.trim() || `hesap_${Date.now().toString().slice(-4)}`;
+      const draftName = quickAccountName.trim() || `@${draftUsername}`;
+
       const res = await fetch('/api/auth/instagram/browser-login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          username: quickUsername,
-          accountName: quickAccountName,
+          username: draftUsername,
+          accountName: draftName,
           dailyTarget: quickDailyTarget,
           categoryFocus: quickCategory,
         }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Giriş yapılamadı.');
+      if (!res.ok) throw new Error(data.error || 'Giriş hazırlanamadı.');
 
-      setTestResult({
-        accountId: data.account?.id,
-        success: true,
-        message: data.message || 'Instagram hesabı izole tarayıcı oturumuyla bağlandı!',
-      });
+      const newAccountId = data.account?.id;
       setIsQuickLoginOpen(false);
       setQuickUsername('');
       setQuickAccountName('');
-      setTimeout(() => {
-        window.location.reload();
-      }, 700);
+
+      // Sunucu ekranını aç ve canlı modalı göster!
+      if (newAccountId) {
+        await handleOpenServerBrowser(newAccountId, draftName);
+      }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
       setTestResult({
         success: false,
-        message: `Instagram ile giriş hatası: ${msg}`,
+        message: `Instagram web sayfası açılamadı: ${msg}`,
       });
     } finally {
       setIsSubmittingQuick(false);
@@ -211,7 +214,7 @@ export function InstagramAccountView({
     }
   };
 
-  const handleOpenServerBrowser = async (accountId: string) => {
+  const handleOpenServerBrowser = async (accountId: string, customName?: string) => {
     setIsOpeningBrowser(accountId);
     try {
       const res = await fetch('/api/instagram/open-browser', {
@@ -222,11 +225,19 @@ export function InstagramAccountView({
       const data = await res.json();
       if (!res.ok) throw new Error(data.error);
 
-      window.open(data.vncUrl, '_blank', 'width=1280,height=900,menubar=no,toolbar=no');
+      const vncUrl = data.vncUrl || 'http://193.111.78.197:6080/vnc.html?autoconnect=true&resize=remote';
+      const targetAcc = accounts.find((a) => a.id === accountId);
+
+      setActiveVncModal({
+        accountId,
+        accountName: customName || targetAcc?.name || targetAcc?.instagramUsername || 'Instagram Hesabı',
+        vncUrl,
+      });
+
       setTestResult({
         accountId,
         success: true,
-        message: '🌐 Sunucu web ekranı yeni sekmede açıldı! Lütfen Instagram hesabınıza giriş yapın, ardından aşağıdaki "Oturumu Doğrula & Bağla" butonuna basın.',
+        message: '🌐 Sunucu web ekranı açıldı! Ekranda Instagram hesabınıza giriş yapın, ardından "Oturumu Doğrula & Bağla" butonuna basın.',
       });
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -250,14 +261,24 @@ export function InstagramAccountView({
       setTestResult({
         accountId,
         success: true,
-        message: `🎉 Oturum başarıyla doğrulandı: ${data.username}`,
+        message: `🎉 Oturum başarıyla mühürlendi! Kullanıcı Adı: ${data.username}`,
       });
+
+      // Modalı kısa bir süre sonra kapat
+      setTimeout(() => {
+        setActiveVncModal(null);
+      }, 1500);
+
       setTimeout(() => {
         window.location.reload();
       }, 1000);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
-      setTestResult({ success: false, message: `Doğrulama başarısız: ${msg}` });
+      setTestResult({
+        accountId,
+        success: false,
+        message: `Doğrulama başarısız: ${msg}`,
+      });
     } finally {
       setIsVerifyingSession(null);
     }
@@ -798,29 +819,94 @@ export function InstagramAccountView({
               <div className="flex flex-col gap-2 pt-2">
                 <button
                   type="submit"
-                  disabled={isSubmittingQuick || !quickUsername.trim()}
-                  className="w-full py-3 rounded-xl bg-gradient-to-r from-amber-500 via-rose-500 to-purple-600 hover:opacity-95 text-white text-xs font-bold shadow-lg shadow-pink-950/50 transition disabled:opacity-50 cursor-pointer flex items-center justify-center gap-2"
+                  disabled={isSubmittingQuick}
+                  className="w-full py-3 rounded-xl bg-gradient-to-r from-purple-600 via-pink-600 to-rose-600 hover:opacity-95 text-white text-xs font-bold shadow-lg shadow-pink-950/50 transition disabled:opacity-50 cursor-pointer flex items-center justify-center gap-2"
                 >
-                  <Sparkles className="w-4 h-4" />
-                  <span>{isSubmittingQuick ? 'İzole Oturum Açılıyor...' : 'Hesabı Giriş Yaparak Sisteme Bağla'}</span>
-                </button>
-
-                <div className="relative flex py-1 items-center">
-                  <div className="flex-grow border-t border-zinc-800"></div>
-                  <span className="flex-shrink mx-2 text-[10px] text-zinc-500 uppercase">veya</span>
-                  <div className="flex-grow border-t border-zinc-800"></div>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={handleOAuthLogin}
-                  className="w-full py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-xs font-semibold border border-zinc-700 transition flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  <ExternalLink className="w-3.5 h-3.5 text-pink-400" />
-                  <span>Resmi Meta / Instagram Giriş Ekranına Git (OAuth)</span>
+                  <Globe className="w-4 h-4" />
+                  <span>{isSubmittingQuick ? 'Sunucu Ekranı Açılıyor...' : '🌐 Sunucuda Web Sayfası Aç ve Giriş Yap'}</span>
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Sunucu Canlı Web Ekranı Modalı (noVNC) */}
+      {activeVncModal && (
+        <div className="fixed inset-0 z-[99999] bg-black/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-6 overflow-hidden">
+          <div className="bg-zinc-900 border border-zinc-700 rounded-2xl max-w-5xl w-full h-[88vh] flex flex-col shadow-2xl overflow-hidden">
+            {/* Modal Header */}
+            <div className="px-5 py-3.5 border-b border-zinc-800 bg-zinc-950/80 flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <div className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
+                <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                  <Globe className="w-4 h-4 text-pink-500" />
+                  Sunucu Canlı Web Ekranı - {activeVncModal.accountName}
+                </h3>
+                <span className="text-[10px] text-zinc-400 font-mono hidden sm:inline bg-zinc-800 px-2 py-0.5 rounded-full">
+                  İzole Oturum: {activeVncModal.accountId}
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <a
+                  href={activeVncModal.vncUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-xs font-medium transition flex items-center gap-1.5 cursor-pointer"
+                  title="Yeni Sekmede Tam Ekran Aç"
+                >
+                  <ExternalLink className="w-3.5 h-3.5 text-pink-400" />
+                  <span>Ayrı Sekmede Aç</span>
+                </a>
+                <button
+                  onClick={() => setActiveVncModal(null)}
+                  className="p-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-400 hover:text-white transition cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            {/* Modal Body: Embedded iframe */}
+            <div className="flex-1 bg-black relative">
+              <iframe
+                src={activeVncModal.vncUrl}
+                className="w-full h-full border-0"
+                title="Sunucu Canlı noVNC Ekranı"
+              />
+            </div>
+
+            {/* Modal Footer: Action & Verification */}
+            <div className="p-4 border-t border-zinc-800 bg-zinc-950/90 flex flex-col sm:flex-row items-center justify-between gap-3">
+              <div className="text-xs text-zinc-300 flex items-center gap-2">
+                <Info className="w-4 h-4 text-amber-400 shrink-0" />
+                <span>
+                  Yukarıdaki ekranda Instagram hesabınıza giriş yapın. Giriş tamamlandığında aşağıdaki butona basın:
+                </span>
+              </div>
+              <div className="flex items-center gap-2.5 w-full sm:w-auto">
+                <button
+                  onClick={() => handleVerifySession(activeVncModal.accountId)}
+                  disabled={Boolean(isVerifyingSession)}
+                  className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold text-xs shadow-lg shadow-emerald-950/50 transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                >
+                  {isVerifyingSession ? (
+                    <RefreshCw className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <CheckCircle2 className="w-4 h-4" />
+                  )}
+                  <span>
+                    {isVerifyingSession ? 'Oturum Tespit Ediliyor...' : '✅ Giriş Yaptım, Oturumu Doğrula ve Bağla'}
+                  </span>
+                </button>
+                <button
+                  onClick={() => setActiveVncModal(null)}
+                  className="px-4 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-400 hover:text-white text-xs transition cursor-pointer"
+                >
+                  Kapat
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       )}
