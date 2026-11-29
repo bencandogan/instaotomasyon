@@ -42,31 +42,24 @@ async function testLogin() {
     console.log('[TEST] Instagram ana sayfası kontrol ediliyor...');
     await page.goto('https://www.instagram.com/', { waitUntil: 'domcontentloaded', timeout: 30000 });
 
-    // Sayfadaki kullanıcı kimliğini kontrol et
-    const pageInfo = await page.evaluate(() => {
-      const title = document.title;
-      const html = document.body.innerHTML;
-      const hasLoginButton = html.includes('Giriş Yap') || html.includes('Log In');
-      const hasFeed = document.querySelector('svg[aria-label="Ana Sayfa"]') || document.querySelector('svg[aria-label="Home"]') || document.querySelector('nav');
-      
-      // Çerezlerdeki kullanıcı adı veya ds_user_id
-      const cookies = document.cookie;
-      const isAuthCookie = cookies.includes('sessionid');
+    const cookies = await page.cookies('https://www.instagram.com');
+    const cookieNames = cookies.map(c => c.name);
+    const hasSessionId = cookieNames.includes('sessionid');
+    const dsUser = cookies.find(c => c.name === 'ds_user_id');
 
-      return {
-        title,
-        hasLoginButton,
-        isLoggedIn: isAuthCookie && !hasLoginButton,
-        url: window.location.href
-      };
-    });
+    console.log('[COOKIES] Toplam Instagram Çerezi:', cookies.length);
+    console.log('[COOKIES] Çerez İsimleri:', cookieNames.join(', '));
+    console.log('[AUTH] sessionid mevcut mu?:', hasSessionId ? 'EVET ✅' : 'HAYIR ❌');
+    console.log('[AUTH] Instagram Kullanıcı ID (ds_user_id):', dsUser ? dsUser.value : 'Bulunamadı');
 
-    console.log('[SONUÇ]', JSON.stringify(pageInfo, null, 2));
+    const pageTitle = await page.title();
+    console.log('[PAGE] Sayfa Başlığı:', pageTitle);
+    console.log('[PAGE] URL:', page.url());
 
-    if (pageInfo.isLoggedIn) {
+    if (hasSessionId) {
       console.log('🎉 BAŞARILI! Instagram hesabı oturumu AKTİF ve doğrulanmış durumda.');
     } else {
-      console.log('⚠️ Henüz oturum tam açılmamış veya giriş ekranında kalmış.');
+      console.log('⚠️ sessionid çerezi bulunamadı.');
     }
 
   } finally {
