@@ -65,15 +65,35 @@ function ReelsVideoPlayer({
         const hls = new Hls({ enableWorker: false });
         hls.loadSource(streamUrl);
         hls.attachMedia(v);
+        hls.on(Hls.Events.MANIFEST_PARSED, () => {
+          v.play().catch(() => {});
+        });
+        hls.on(Hls.Events.ERROR, (_event, data) => {
+          if (data.fatal) {
+            switch (data.type) {
+              case Hls.ErrorTypes.NETWORK_ERROR:
+                hls.startLoad();
+                break;
+              case Hls.ErrorTypes.MEDIA_ERROR:
+                hls.recoverMediaError();
+                break;
+              default:
+                hls.destroy();
+                break;
+            }
+          }
+        });
         return () => {
           v.removeEventListener('volumechange', forceMute);
           hls.destroy();
         };
       } else if (v.canPlayType('application/vnd.apple.mpegurl')) {
         v.src = streamUrl;
+        v.play().catch(() => {});
       }
     } else {
       v.src = streamUrl;
+      v.play().catch(() => {});
     }
 
     return () => {

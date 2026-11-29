@@ -23,7 +23,8 @@ import {
   Tag,
   MessageSquareQuote,
   ChevronDown,
-  Info
+  Info,
+  Upload
 } from 'lucide-react';
 import { InstagramIcon } from '@/components/icons/InstagramIcon';
 import {
@@ -58,6 +59,37 @@ export function BrandOutroSettingsView({
   const [storyHooksInput, setStoryHooksInput] = useState<string>(
     (settings.storyHookTexts || []).join('\n')
   );
+  const [uploadingLogo, setUploadingLogo] = useState(false);
+
+  const handleUploadLogo = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingLogo(true);
+    try {
+      const reader = new FileReader();
+      reader.onload = async () => {
+        const base64 = reader.result as string;
+        try {
+          const res = await fetch('/api/instagram/story', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'upload_image', imageBase64: base64, filename: `logo-${file.name}` })
+          });
+          const d = await res.json();
+          if (d.imageUrl) {
+            setFormData((prev) => ({ ...prev, logoUrl: d.imageUrl }));
+          } else {
+            setFormData((prev) => ({ ...prev, logoUrl: base64 }));
+          }
+        } catch {
+          setFormData((prev) => ({ ...prev, logoUrl: base64 }));
+        }
+      };
+      reader.readAsDataURL(file);
+    } finally {
+      setUploadingLogo(false);
+    }
+  };
 
   // When selected account changes, load that account's specific brand config
   useEffect(() => {
@@ -384,6 +416,39 @@ export function BrandOutroSettingsView({
               <Sliders className="w-4 h-4 text-rose-400" />
               4. Reklam Sonu Kapanış Sahnesi (Logo, Slogan & Bağlantılar)
             </h3>
+
+            {/* Logo Yükleme ve Ayarlama Kartı */}
+            <div className="p-4 rounded-xl bg-zinc-800/40 border border-zinc-700/60 flex flex-col sm:flex-row items-center gap-4">
+              <div className="w-16 h-16 rounded-2xl bg-zinc-900 border border-zinc-700 flex items-center justify-center overflow-hidden flex-shrink-0 shadow-lg">
+                {formData.logoUrl ? (
+                  <img src={formData.logoUrl} alt="Logo" className="w-full h-full object-cover" />
+                ) : (
+                  <span className="text-2xl">💍</span>
+                )}
+              </div>
+              <div className="flex-1 w-full space-y-2">
+                <label className="block text-xs font-semibold text-white">
+                  Uygulama Logosu (Logo Görseli)
+                </label>
+                <div className="flex flex-col sm:flex-row items-center gap-2">
+                  <input
+                    type="text"
+                    value={formData.logoUrl || ''}
+                    onChange={(e) => setFormData({ ...formData, logoUrl: e.target.value })}
+                    placeholder="Logo URL veya görsel yükleyin..."
+                    className="w-full bg-zinc-800 border border-zinc-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-rose-500 font-mono"
+                  />
+                  <label className="w-full sm:w-auto px-4 py-2 rounded-xl bg-gradient-to-r from-rose-600 to-pink-600 hover:from-rose-500 hover:to-pink-500 text-white text-xs font-semibold transition cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap shadow-md">
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>{uploadingLogo ? 'Yükleniyor...' : 'Görsel Yükle'}</span>
+                    <input type="file" accept="image/*" onChange={handleUploadLogo} className="hidden" />
+                  </label>
+                </div>
+                <span className="text-[10px] text-zinc-400 block">
+                  PNG veya JPEG formatında kare/yuvarlak uygulama logonuzu yükleyin. Video içi rozetlerde ve outro kapanışında kullanılır.
+                </span>
+              </div>
+            </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>

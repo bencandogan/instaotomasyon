@@ -394,11 +394,21 @@ export class InstagramService {
     }
 
     try {
+      // 0. Story Görselinin Üzerine Çıkartma ve Bağlantı Rozetini Kalıcı Olarak Bas
+      let finalImageUrl = options.imageUrl;
+      if (options.storyLink || options.linkText) {
+        finalImageUrl = await this.compositeStorySticker(
+          options.imageUrl,
+          options.linkText || 'Uygulamayı İndir 📲',
+          options.storyLink
+        );
+      }
+
       // 1. Story Media Container Oluştur
       const containerUrl = `${this.BASE_URL}/${igUserId}/media`;
       const params = new URLSearchParams({
         media_type: 'STORIES',
-        image_url: options.imageUrl,
+        image_url: finalImageUrl,
         access_token: token,
       });
 
@@ -469,5 +479,69 @@ export class InstagramService {
       await PlatformRepository.log('ERROR', 'INSTAGRAM', 'STORY_PUBLISH_FAILED', `Story yayınlanırken hata: ${msg}`, { error: msg });
       return { success: false, error: msg };
     }
+  }
+
+  /**
+   * Story görselinin üzerine Instagram tarzı şık Link Çıkartması ve İndirme Çağrısını
+   * FFmpeg ile kalıcı olarak basar (Instagram'da herkesin görebilmesi için).
+   */
+  private static async compositeStorySticker(
+    rawImageUrl: string,
+    linkText: string,
+    storyLink: string
+  ): Promise<string> {
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const { execSync } = require('child_process');
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const fs = require('fs');
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const path = require('path');
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const os = require('os');
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const { getAdminStorage } = require('@/lib/firebase/admin');
+
+      const tempIn = path.join(os.tmpdir(), `story_in_${Date.now()}.jpg`);
+      const tempOut = path.join(os.tmpdir(), `story_out_${Date.now()}.jpg`);
+
+      const res = await fetch(rawImageUrl);
+      if (!res.ok) return rawImageUrl;
+      const buf = Buffer.from(await res.arrayBuffer());
+      fs.writeFileSync(tempIn, buf);
+
+      let domain = '';
+      try {
+        domain = new URL(storyLink.startsWith('http') ? storyLink : 'https://' + storyLink).hostname;
+      } catch {
+        domain = 'evlilikilanlari.net';
+      }
+      const safeText = (linkText || 'Uygulamayi Indir').replace(/['"]/g, '').trim();
+
+      const filter = [
+        'scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920',
+        'drawbox=x=(w-620)/2:y=(h-120)/2:w=620:h=120:color=white@0.95:t=fill',
+        `drawtext=text='${safeText}':fontcolor=black:fontsize=42:x=(w-text_w)/2:y=(h-120)/2+36`,
+        `drawtext=text='${domain}':fontcolor=white@0.85:fontsize=24:x=(w-text_w)/2:y=(h-120)/2+145`
+      ].join(',');
+
+      execSync(`ffmpeg -y -i "${tempIn}" -vf "${filter}" -vframes 1 "${tempOut}"`, { stdio: 'pipe' });
+
+      const storage = getAdminStorage();
+      if (storage && fs.existsSync(tempOut)) {
+        const bucket = storage.bucket();
+        const destName = `stories/story-stickered-${Date.now()}.jpg`;
+        const file = bucket.file(destName);
+        await file.save(fs.readFileSync(tempOut), { contentType: 'image/jpeg' });
+        try { await file.makePublic(); } catch {}
+        const publicUrl = `https://storage.googleapis.com/${bucket.name}/${destName}`;
+
+        try { fs.unlinkSync(tempIn); fs.unlinkSync(tempOut); } catch {}
+        return publicUrl;
+      }
+    } catch (e) {
+      console.warn('Story sticker compositing fallback to raw image:', e);
+    }
+    return rawImageUrl;
   }
 }
