@@ -139,66 +139,61 @@ const HASHTAG_POOLS = [
 
 export class RomanticCaptionGenerator {
   /**
-   * Tamamen benzersiz, zengin ve spam filtrelerine takılmayan aşk şiiri/cümlesi üretir
+   * Yalnızca estetik, edebi, romantik şiirler ve güzel anlamlı sözler üretir.
+   * Reklam, linke katılma çağrısı ve hashtag içermez.
    */
   static generateCaption(options?: RomanticCaptionOptions): { caption: string; hashtags: string[] } {
     // 1. Rastgele bir şiir / söz seç
     const quoteIndex = Math.floor(Math.random() * POEMS_AND_QUOTES.length);
     const selected = POEMS_AND_QUOTES[quoteIndex];
 
-    // 2. Rastgele bir etkileşim sorusu seç
-    const questionIndex = Math.floor(Math.random() * ENGAGEMENT_QUESTIONS.length);
-    const selectedQuestion = ENGAGEMENT_QUESTIONS[questionIndex];
-
-    // 3. Rastgele bir CTA seç (isteğe bağlı)
-    const ctaIndex = Math.floor(Math.random() * CTA_OPTIONS.length);
-    const selectedCta = options?.includeCta !== false ? CTA_OPTIONS[ctaIndex] : '';
-
-    // 4. Farklı havuzlardan dinamik hashtagler seç ve karıştır
-    const basePool = HASHTAG_POOLS[Math.floor(Math.random() * HASHTAG_POOLS.length)];
-    const extraPool = HASHTAG_POOLS[(Math.floor(Math.random() * HASHTAG_POOLS.length) + 1) % HASHTAG_POOLS.length];
-    const combinedHashtags = Array.from(new Set([...basePool, ...extraPool.slice(0, 3)]));
-
-    // Kategoriye özel hashtag ekle
-    if (options?.category) {
-      const cleanCat = options.category.replace(/[^a-zA-Z0-9ğüşıöçĞÜŞİÖÇ]/g, '');
-      if (cleanCat) combinedHashtags.push(`#${cleanCat}`);
-    }
-
-    // 5. Birleştir: Şiir/Söz + Yazar/Tema + Etkileşim Sorusu + CTA
-    const authorLine = selected.author !== 'Gönülden Sözler' ? `— ${selected.author}` : '✨';
+    // 2. Yazar / Tema İmzası
+    const authorLine = selected.author && selected.author !== 'Gönülden Sözler' ? `— ${selected.author}` : '✨';
     
-    let fullText = `${selected.text}\n${authorLine}\n\n`;
-    fullText += `${selectedQuestion}\n\n`;
-    if (selectedCta) {
-      fullText += `${selectedCta}\n`;
-    }
+    // 3. İsteğe bağlı nazik bir düşünce / his cümlesi
+    const cleanQuestions = [
+      'Gönül bağı, aynı gökyüzü altında iki kalbin birbirine dua olmasıdır.',
+      'Hayat, doğru insanın elini tuttuğunda güzelleşir.',
+      'Sevgi; sabırda, güvende ve samimiyette saklıdır.',
+      'Bazı anlar vardır, bir ömre bedel huzur verir.',
+      'Gözlerin birbirine değdiği an, tüm telaşlar diner.',
+    ];
+    const extraThought = cleanQuestions[Math.floor(Math.random() * cleanQuestions.length)];
+
+    const fullText = `${selected.text}\n${authorLine}\n\n${extraThought}`;
 
     return {
       caption: fullText.trim(),
-      hashtags: combinedHashtags,
+      hashtags: [], // Kullanıcı isteği: Sıfır hashtag, tamamen organik ve temiz
     };
   }
 
   /**
-   * Mevcut bir caption'ı kontrol eder; eğer boş, kısa veya kopya ise zenginleştirir
+   * Mevcut caption'ı temizler; reklam, link çağrıları ve hashtagleri ayıklar.
+   * Yalnızca saf şiir ve güzel sözler bırakır.
    */
   static enrichCaptionIfNeeded(existingCaption?: string, existingHashtags?: string[]): { caption: string; hashtags: string[] } {
-    const isTooShortOrEmpty = !existingCaption || existingCaption.trim().length < 30;
-    const isGenericDefault = existingCaption?.includes('Nasip bazen sakin bir sahil') || existingCaption?.includes('Otomatik oluşturulan video');
-
-    if (isTooShortOrEmpty || isGenericDefault) {
+    if (!existingCaption || existingCaption.trim().length < 20) {
       return this.generateCaption();
     }
 
-    // Mevcut caption iyiyse onu koru, ama boş hashtag varsa zenginleştir
-    const hashtags = existingHashtags && existingHashtags.length >= 3
-      ? existingHashtags
-      : ['#evlilik', '#ciddiilişki', '#evlilikilanlari', '#reels', '#keşfet', '#huzur'];
+    // Reklam, link çağrısı veya kaba ifadeleri temizle
+    let cleaned = existingCaption
+      .replace(/#\S+/g, '') // Tüm hashtagleri temizle
+      .replace(/profildeki linkten.*$/gim, '')
+      .replace(/linke tıklayarak.*$/gim, '')
+      .replace(/uygulamayı indir.*$/gim, '')
+      .replace(/ücretsiz indir.*$/gim, '')
+      .replace(/aramıza katıl.*$/gim, '')
+      .trim();
+
+    if (cleaned.length < 20) {
+      return this.generateCaption();
+    }
 
     return {
-      caption: existingCaption.trim(),
-      hashtags,
+      caption: cleaned,
+      hashtags: [],
     };
   }
 }

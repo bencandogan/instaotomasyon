@@ -162,9 +162,9 @@ export class BrowserPublisher {
     let rawDownloadedPath: string | null = null;
 
     try {
-      // 1. Zengin ve spam önleyici aşk şiiri/cümlesi ve hashtag hazırla
+      // 1. Saf aşk şiiri ve güzel söz hazırla (Sıfır reklam, sıfır hashtag, tamamen edebi ve organik)
       const enriched = RomanticCaptionGenerator.enrichCaptionIfNeeded(caption, hashtags);
-      const fullCaption = `${enriched.caption}\n\n${enriched.hashtags.join(' ')}`.trim();
+      const fullCaption = enriched.caption.trim();
       console.log(`[BROWSER_PUBLISH] Hazırlanan Reels açıklaması:\n${fullCaption}`);
 
       // 2. Videoyu indir ve montajla (9:16 dikey, Türkçe altyazılar, fon müziği, marka filigranı)
