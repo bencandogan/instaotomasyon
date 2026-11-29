@@ -4,7 +4,6 @@ import { FFmpegMontageService } from '@/lib/services/ffmpegMontageService';
 import fs from 'fs';
 import path from 'path';
 
-export const dynamic = 'force-dynamic';
 export const maxDuration = 120; // 2 dakikaya kadar montaj süresi ver
 
 export async function GET(req: NextRequest) {
