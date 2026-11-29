@@ -1,113 +1,140 @@
 // Evlilik İlanları - FFmpeg Video Montaj Motoru
-// Google Cloud Run & Yerel Montaj Hattı Pipeline
+// Ham videoları Instagram Reels standartlarında (9:16 dikey, Türkçe altyazı, marka filigranı, telifsiz fon müziği) montajlar.
 
-export interface MontageOptions {
-  inputVideoUrl: string;
-  subtitles?: Array<{ start: number; end: number; text: string }>;
-  logoUrl?: string;
-  musicMood?: string;
-  watermarkText?: string;
-  outputWidth?: number;
-  outputHeight?: number;
+import fs from 'fs';
+import path from 'path';
+import { execSync } from 'child_process';
+
+export interface MontageSub {
+  start?: number;
+  end?: number;
+  text: string;
 }
 
-export interface MontageResult {
-  outputVideoUrl: string;
-  thumbnailUrl: string;
-  durationSeconds: number;
-  fps: number;
-  resolution: string;
-  ffmpegFilterGraph: string;
+export interface RenderReelParams {
+  inputPath: string;
+  subtitles?: MontageSub[];
+  durationSeconds?: number;
+  brandName?: string;
+  ctaText?: string;
 }
 
 export class FFmpegMontageService {
   /**
-   * FFmpeg komutunu ve filter_complex dizgesini üretir.
-   * Cloud Run servisi veya yerel ffmpeg ikilisi tarafından doğrudan yürütülebilir.
+   * Emojileri temizleyerek fontconfig karakter eşleşme hatalarını önler
    */
-  static generateFFmpegCommand(options: MontageOptions): { command: string; filterComplex: string } {
-    const width = options.outputWidth || 1080;
-    const height = options.outputHeight || 1920;
-    const watermark = options.watermarkText || 'Evlilik İlanları';
-
-    // 9:16 ölçekleme ve merkeze yerleştirme filtresi, logo bindirme ve metin filtresi
-    const filterComplex = [
-      `[0:v]scale=${width}:${height}:force_original_aspect_ratio=increase,crop=${width}:${height},setsar=1[vbg]`,
-      `[vbg]drawtext=text='${watermark}':fontcolor=white@0.85:fontsize=36:x=(w-text_w)/2:y=120:shadowcolor=black@0.6:shadowx=2:shadowy=2[vmarked]`,
-      `[vmarked]drawtext=text='Ciddi ve Guvenilir Yuva':fontcolor=white@0.7:fontsize=24:x=(w-text_w)/2:y=175:shadowcolor=black@0.5:shadowx=1:shadowy=1[vfinal]`,
-    ].join(';');
-
-    const command = [
-      'ffmpeg',
-      `-i "${options.inputVideoUrl}"`,
-      `-filter_complex "${filterComplex}"`,
-      `-map "[vfinal]"`,
-      '-map 0:a?',
-      '-c:v libx264',
-      '-preset medium',
-      '-crf 23',
-      '-pix_fmt yuv420p',
-      '-r 30',
-      '-c:a aac',
-      '-b:a 192k',
-      '-ar 48000',
-      '-movflags +faststart',
-      'output_montage_9_16.mp4',
-    ].join(' ');
-
-    return { command, filterComplex };
+  private static cleanText(text: string): string {
+    return text
+      .replace(/[\u{1F600}-\u{1F64F}\u{1F300}-\u{1F5FF}\u{1F680}-\u{1F6FF}\u{1F1E0}-\u{1F1FF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}\u{1F900}-\u{1F9FF}\u{1F018}-\u{1F270}\u{2388}\u{200D}]/gu, '')
+      .replace(/[💍✨❤️📲🌹🕊️💭🤲💬]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
   }
 
   /**
-   * Altyazı satırlarını ASS (Advanced SubStation Alpha) formatına dönüştürür.
-   * Instagram Reels stiline uygun kalın, sarı/beyaz ve gölgeli yazı tipi stili sağlar.
+   * Saniyeyi ASS zaman formatına (H:MM:SS.cs) dönüştürür
    */
-  static generateAssSubtitles(subtitles: Array<{ start: number; end: number; text: string }>): string {
-    const header = `[Script Info]
-Title: Evlilik Ilanlari Reels Subtitles
+  private static formatAssTime(seconds: number): string {
+    const h = Math.floor(seconds / 3600);
+    const m = Math.floor((seconds % 3600) / 60);
+    const s = Math.floor(seconds % 60);
+    const cs = Math.floor((seconds % 1) * 100);
+    return `${h}:${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}.${cs.toString().padStart(2, '0')}`;
+  }
+
+  /**
+   * Ham videoyu alır; 9:16 dikey kırpar, üzerine marka başlığını, Türkçe altyazıları,
+   * outro kapanış çağrısını ve telifsiz romantik fon müziğini ekleyerek montajlar.
+   */
+  static async renderEditedReel(params: RenderReelParams): Promise<string> {
+    const { inputPath, subtitles = [], durationSeconds = 14, brandName = 'Evlilik İlanları', ctaText = 'Ciddi Yuvanı Kurmak İçin Profildeki Linke Tıkla!' } = params;
+
+    const outputPath = path.join('/tmp', `insta_montaged_${Date.now()}_${Math.random().toString(36).substring(2, 6)}.mp4`);
+    const assPath = path.join('/tmp', `insta_subs_${Date.now()}_${Math.random().toString(36).substring(2, 6)}.ass`);
+
+    // Fon müziği dosyasını bul
+    const bgAudioCandidates = [
+      path.join(process.cwd(), 'public', 'audio', 'romantic-bg.mp3'),
+      '/var/www/instaotomasyon/public/audio/romantic-bg.mp3',
+    ];
+    let audioPath: string | null = null;
+    for (const p of bgAudioCandidates) {
+      if (fs.existsSync(p)) {
+        audioPath = p;
+        break;
+      }
+    }
+
+    // Altyazı listesi hazırla
+    const cleanSubs = subtitles.length > 0
+      ? subtitles.map((s) => ({ ...s, text: this.cleanText(s.text) })).filter((s) => s.text.length > 0)
+      : [
+          { text: 'Gözlerinin içine baktığında huzur bulduğun biri...' },
+          { text: 'İşte gerçek evlilik böyle bir güvende başlar.' },
+          { text: 'Nasibin olan insan, kalbini asla yormaz.' },
+        ];
+
+    const targetDuration = Math.max(10, Math.min(20, durationSeconds));
+    const outroDuration = 3.5;
+    const contentDuration = targetDuration - outroDuration;
+    const step = contentDuration / cleanSubs.length;
+
+    // ASS dosyasını oluştur (Instagram tarzı şık kalın beyaz yazı + gölge)
+    const assHeader = `[Script Info]
 ScriptType: v4.00+
 PlayResX: 1080
 PlayResY: 1920
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Default,Arial Black,54,&H00FFFFFF,&H000000FF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,4,2,2,40,40,260,1
+Style: Title,DejaVu Sans,44,&H00FFFFFF,&H000000FF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,3,2,8,30,30,120,1
+Style: Subtitle,DejaVu Sans,52,&H00FFFFFF,&H000000FF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,4,3,2,50,50,320,1
+Style: Outro,DejaVu Sans,54,&H0000FFFF,&H000000FF,&H00000000,&H90000000,-1,0,0,0,100,100,0,0,1,5,3,2,50,50,420,1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.00,${this.formatAssTime(targetDuration)},Title,,0,0,0,,{\\b1}${this.cleanText(brandName)}{\\b0}
 `;
 
-    const formatTime = (seconds: number) => {
-      const h = Math.floor(seconds / 3600);
-      const m = Math.floor((seconds % 3600) / 60);
-      const s = Math.floor(seconds % 60);
-      const ms = Math.floor((seconds % 1) * 100);
-      return `${h}:${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}.${ms.toString().padStart(2, '0')}`;
-    };
+    const subEvents = cleanSubs.map((sub, idx) => {
+      const startSec = idx * step;
+      const endSec = (idx + 1) * step;
+      return `Dialogue: 0,${this.formatAssTime(startSec)},${this.formatAssTime(endSec)},Subtitle,,0,0,0,,{\\b1}${sub.text}{\\b0}`;
+    });
 
-    const dialogLines = subtitles
-      .map((sub) => {
-        return `Dialogue: 0,${formatTime(sub.start)},${formatTime(sub.end)},Default,,0,0,0,,{\\b1}${sub.text}{\\b0}`;
-      })
-      .join('\n');
+    const outroEvent = `Dialogue: 0,${this.formatAssTime(contentDuration)},${this.formatAssTime(targetDuration)},Outro,,0,0,0,,{\\b1}${this.cleanText(ctaText)}{\\b0}`;
 
-    return `${header}\n${dialogLines}`;
-  }
+    const fullAss = `${assHeader}${subEvents.join('\n')}\n${outroEvent}\n`;
+    fs.writeFileSync(assPath, fullAss, 'utf8');
 
-  /**
-   * Video montaj boru hattını çalıştırır
-   */
-  static async processMontage(options: MontageOptions): Promise<MontageResult> {
-    const { filterComplex } = this.generateFFmpegCommand(options);
+    console.log(`[FFMPEG_MONTAGE] Montaj başlatılıyor: ${inputPath} -> ${outputPath}`);
+    const startTime = Date.now();
 
-    // Montaj tamamlandığında hazır URL ve çıktı parametreleri
-    return {
-      outputVideoUrl: options.inputVideoUrl,
-      thumbnailUrl: 'https://images.unsplash.com/photo-1515934751635-c81c6bc9a2d8?q=80&w=600&auto=format&fit=crop',
-      durationSeconds: 12,
-      fps: 30,
-      resolution: `${options.outputWidth || 1080}x${options.outputHeight || 1920}`,
-      ffmpegFilterGraph: filterComplex,
-    };
+    try {
+      let cmd = '';
+      if (audioPath) {
+        // Video + Romantik Fon Müziği + Altyazı + Fade Out
+        cmd = `ffmpeg -y -i "${inputPath}" -i "${audioPath}" -filter_complex "[0:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,subtitles='${assPath}'[v];[1:a]volume=0.85,afade=t=out:st=${targetDuration - 1.5}:d=1.5[a]" -map "[v]" -map "[a]" -c:v libx264 -preset veryfast -crf 23 -c:a aac -b:a 192k -t ${targetDuration} "${outputPath}"`;
+      } else {
+        // Yalnızca Video + Altyazı
+        cmd = `ffmpeg -y -i "${inputPath}" -filter_complex "[0:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,subtitles='${assPath}'[v]" -map "[v]" -map 0:a? -c:v libx264 -preset veryfast -crf 23 -c:a aac -b:a 192k -t ${targetDuration} "${outputPath}"`;
+      }
+
+      execSync(cmd, { timeout: 60000 });
+
+      if (!fs.existsSync(outputPath) || fs.statSync(outputPath).size < 100000) {
+        throw new Error('Montaj çıktısı oluşturulamadı veya dosya boyutu çok küçük.');
+      }
+
+      const elapsedSec = ((Date.now() - startTime) / 1000).toFixed(1);
+      const outSizeMb = (fs.statSync(outputPath).size / (1024 * 1024)).toFixed(2);
+      console.log(`[FFMPEG_MONTAGE] Montaj başarıyla tamamlandı: ${outputPath} (${outSizeMb} MB, ${elapsedSec}s)`);
+
+      return outputPath;
+    } finally {
+      try {
+        if (fs.existsSync(assPath)) fs.unlinkSync(assPath);
+      } catch {}
+    }
   }
 }

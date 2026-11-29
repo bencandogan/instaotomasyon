@@ -273,6 +273,7 @@ export class InstagramService {
           videoUrl: video.videoUrl,
           caption: video.caption,
           hashtags: video.hashtags,
+          subtitles: video.turkishSubtitles,
         });
 
         if (browserRes.success) {

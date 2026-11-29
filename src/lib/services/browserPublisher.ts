@@ -7,6 +7,7 @@ import { execSync } from 'child_process';
 import { PlatformRepository } from '../store/repository';
 import { getAccountDebugPort } from '@/app/api/instagram/open-browser/route';
 import { RomanticCaptionGenerator } from './romanticCaptionGenerator';
+import { FFmpegMontageService, MontageSub } from './ffmpegMontageService';
 
 async function checkUrlHead(u: string): Promise<boolean> {
   return new Promise((resolve) => {
@@ -150,11 +151,15 @@ export class BrowserPublisher {
     videoUrl: string;
     caption: string;
     hashtags?: string[];
+    subtitles?: MontageSub[];
+    brandName?: string;
+    skipMontage?: boolean;
   }): Promise<{ success: boolean; permalink?: string; error?: string }> {
-    const { accountId, videoUrl, caption, hashtags = [] } = params;
+    const { accountId, videoUrl, caption, hashtags = [], subtitles = [], brandName, skipMontage = false } = params;
     const { browser, isConnected } = await this.getBrowser(accountId);
     let page: Page | null = null;
     let tempVideoPath: string | null = null;
+    let rawDownloadedPath: string | null = null;
 
     try {
       // 1. Zengin ve spam önleyici aşk şiiri/cümlesi ve hashtag hazırla
@@ -162,13 +167,31 @@ export class BrowserPublisher {
       const fullCaption = `${enriched.caption}\n\n${enriched.hashtags.join(' ')}`.trim();
       console.log(`[BROWSER_PUBLISH] Hazırlanan Reels açıklaması:\n${fullCaption}`);
 
-      // 2. Videoyu yüksek kaliteli MP4 olarak hazırla
-      tempVideoPath = await downloadToTemp(videoUrl, 'mp4');
+      // 2. Videoyu indir ve montajla (9:16 dikey, Türkçe altyazılar, fon müziği, marka filigranı)
+      rawDownloadedPath = await downloadToTemp(videoUrl, 'mp4');
+      
+      let finalUploadPath = rawDownloadedPath;
+      if (!skipMontage) {
+        try {
+          console.log(`[BROWSER_PUBLISH] Video montaj hattına (FFmpeg) alınıyor...`);
+          finalUploadPath = await FFmpegMontageService.renderEditedReel({
+            inputPath: rawDownloadedPath,
+            subtitles,
+            durationSeconds: 14,
+            brandName: brandName || 'Evlilik İlanları',
+          });
+        } catch (montageErr) {
+          console.warn('[BROWSER_PUBLISH_MONTAGE_WARN] Montaj hatası, ham video ile devam ediliyor:', montageErr);
+          finalUploadPath = rawDownloadedPath;
+        }
+      }
+      tempVideoPath = finalUploadPath;
+
       let fileSize = 0;
       try {
         fileSize = fs.statSync(/*turbopackIgnore: true*/ tempVideoPath).size;
       } catch {}
-      console.log(`[BROWSER_PUBLISH] Video hazır: ${tempVideoPath} (${(fileSize / (1024 * 1024)).toFixed(2)} MB)`);
+      console.log(`[BROWSER_PUBLISH] Yayına hazır video: ${tempVideoPath} (${(fileSize / (1024 * 1024)).toFixed(2)} MB)`);
 
       if (isConnected) {
         page = await browser.newPage();
@@ -253,6 +276,31 @@ export class BrowserPublisher {
       });
       await new Promise((r) => setTimeout(r, 2000));
 
+      // 1. Kırpma / Aspect Ratio (9:16 Dikey Reels Oranı Seçimi)
+      console.log(`[BROWSER_PUBLISH] 9:16 Dikey Reels oranı seçiliyor...`);
+      await page.evaluate(() => {
+        const cropSvg = document.querySelector('svg[aria-label*="Select crop" i], svg[aria-label*="Kırp" i], svg[aria-label*="crop" i]');
+        if (cropSvg) {
+          const btn = cropSvg.closest('button') || cropSvg.closest('div[role="button"]') || cropSvg.parentElement;
+          if (btn) (btn as HTMLElement).click();
+        }
+      });
+      await new Promise((r) => setTimeout(r, 1200));
+
+      // Açılan menüden "9:16" veya "Original" / "Orijinal" seç (Varsayılan 1:1 Kareyi 9:16 Dikey Reels yapar)
+      await page.evaluate(() => {
+        const allElements = Array.from(document.querySelectorAll('div[role="dialog"] button, div[role="dialog"] div[role="button"], div[role="dialog"] span, div[role="dialog"] div'));
+        const ratioTarget = allElements.find(el => {
+          const t = (el as HTMLElement).innerText?.trim();
+          return t === '9:16' || t === 'Original' || t === 'Orijinal';
+        });
+        if (ratioTarget) {
+          const clickable = ratioTarget.closest('button') || ratioTarget.closest('div[role="button"]') || ratioTarget;
+          (clickable as HTMLElement).click();
+        }
+      });
+      await new Promise((r) => setTimeout(r, 1500));
+
       // 1. İleri (Kırpma / Crop adımı)
       console.log(`[BROWSER_PUBLISH] 1. İleri (Kırpma) tıklanıyor...`);
       await page.evaluate(() => {
@@ -277,16 +325,34 @@ export class BrowserPublisher {
       });
       await new Promise((r) => setTimeout(r, 2500));
 
-      // Açıklama ve hashtagleri yaz
-      console.log(`[BROWSER_PUBLISH] Açıklama yazılıyor...`);
-      const captionArea = await page.$(
-        'div[aria-label*="caption"], div[aria-label*="açıklama"], div[aria-label*="Açıklama"], div[contenteditable="true"]'
-      );
-      if (captionArea) {
-        await captionArea.click();
-        await page.keyboard.type(fullCaption, { delay: 12 });
-      } else {
-        console.warn(`[BROWSER_PUBLISH] Açıklama alanı bulunamadı, doğrudan Paylaş'a geçiliyor.`);
+      // Açıklama ve hashtagleri yaz (Lexical editör uyumlu & klavye yedekli)
+      console.log(`[BROWSER_PUBLISH] Açıklama ve şiir/hashtagler yazılıyor...`);
+      const captionInserted = await page.evaluate((text) => {
+        const editor = document.querySelector(
+          'div[aria-label*="caption" i], div[aria-label*="açıklama" i], div[aria-label*="Açıklama" i], div[contenteditable="true"]'
+        ) as HTMLElement;
+        if (editor) {
+          editor.focus();
+          const ok = document.execCommand('insertText', false, text);
+          if (ok && editor.innerText.trim().length > 0) return true;
+          editor.innerText = text;
+          editor.dispatchEvent(new Event('input', { bubbles: true }));
+          editor.dispatchEvent(new Event('change', { bubbles: true }));
+          return editor.innerText.trim().length > 0;
+        }
+        return false;
+      }, fullCaption);
+
+      if (!captionInserted) {
+        const captionArea = await page.$(
+          'div[aria-label*="caption" i], div[aria-label*="açıklama" i], div[aria-label*="Açıklama" i], div[contenteditable="true"]'
+        );
+        if (captionArea) {
+          await captionArea.click();
+          await page.keyboard.type(fullCaption, { delay: 12 });
+        } else {
+          console.warn(`[BROWSER_PUBLISH] Açıklama alanı bulunamadı, doğrudan Paylaş'a geçiliyor.`);
+        }
       }
 
       await new Promise((r) => setTimeout(r, 2000));
@@ -359,6 +425,11 @@ export class BrowserPublisher {
       if (tempVideoPath && tempVideoPath.startsWith('/tmp')) {
         try {
           fs.unlinkSync(tempVideoPath);
+        } catch {}
+      }
+      if (rawDownloadedPath && rawDownloadedPath.startsWith('/tmp') && rawDownloadedPath !== tempVideoPath) {
+        try {
+          fs.unlinkSync(rawDownloadedPath);
         } catch {}
       }
       if (page) {

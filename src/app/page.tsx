@@ -1375,8 +1375,8 @@ export default function AdminDashboardPage() {
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
         {/* Top Header */}
         <header
-          style={{ position: 'relative', zIndex: 9999 }}
-          className="h-16 border-b border-zinc-800 bg-zinc-900/90 backdrop-blur-md px-4 sm:px-6 flex items-center justify-between"
+          style={{ position: 'relative', zIndex: 99999 }}
+          className="h-16 border-b border-zinc-800 bg-[#121215] px-4 sm:px-6 flex items-center justify-between"
         >
           <div className="flex items-center gap-3">
             <button
@@ -1417,7 +1417,7 @@ export default function AdminDashboardPage() {
               {accountDropdownOpen && (
                 <>
                   <div
-                    style={{ position: 'fixed', inset: 0, zIndex: 10001 }}
+                    style={{ position: 'fixed', inset: 0, zIndex: 100000 }}
                     onClick={() => setAccountDropdownOpen(false)}
                   />
                   <div
@@ -1426,10 +1426,10 @@ export default function AdminDashboardPage() {
                       right: 0,
                       top: '100%',
                       marginTop: '8px',
-                      zIndex: 10002,
+                      zIndex: 100001,
                       backgroundColor: '#18181b',
                     }}
-                    className="w-72 border border-zinc-700 rounded-2xl shadow-2xl p-2 space-y-1"
+                    className="w-72 bg-zinc-900 border border-zinc-750 rounded-2xl shadow-[0_20px_50px_rgba(0,0,0,0.8)] p-2 space-y-1"
                   >
                   <div className="px-3 py-1.5 text-[11px] font-semibold text-zinc-400 border-b border-zinc-800 flex items-center justify-between">
                     <span>Instagram Hesapları ({accounts.length}/10)</span>
