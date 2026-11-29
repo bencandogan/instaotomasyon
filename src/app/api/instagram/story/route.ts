@@ -76,6 +76,9 @@ export async function POST(req: Request) {
             contentType: 'image/jpeg',
             metadata: { customMetadata: { type: 'instagram_story' } },
           });
+          try {
+            await file.makePublic();
+          } catch {}
           publicUrl = `https://storage.googleapis.com/${bucket.name}/${destName}`;
         }
       } catch (e) {

@@ -2,13 +2,15 @@
  * scripts/pull_and_save.js
  * 
  * Yerel (Local / Ev Wi-Fi) bağlantınız üzerinden Pinterest'ten ana videoyu ve
- * önerilen benzer tüm videoları çeker, doğrudan Firestore veritabanına kaydeder.
+ * önerilen benzer TÜM videoları (hedef: her linkten en az 50 video) çeker,
+ * doğrudan Firestore veritabanına kaydeder.
+ * 
  * Böylece hem yerelde hem de canlı sunucunuzda (http://193.111.78.197) anında görünür!
  * 
  * Kullanım:
- *   node scripts/pull_and_save.js https://tr.pinterest.com/pin/1083256516653451643/
- * veya birden fazla link için:
- *   node scripts/pull_and_save.js <link1> <link2>
+ *   node scripts/pull_and_save.js
+ * veya özel linkler ile:
+ *   node scripts/pull_and_save.js https://tr.pinterest.com/pin/639933428324290533/
  */
 
 const fs = require('fs');
@@ -48,12 +50,57 @@ function extractPinId(url) {
   return match ? match[1] : null;
 }
 
-function getDeterministicPinId(pinUrl, videoUrl, fallbackId) {
-  const pMatch = (pinUrl || '').match(/pin\/(\d+)/);
-  if (pMatch) return `pin-${pMatch[1]}`;
-  const vMatch = (videoUrl || '').match(/([a-f0-9]{32})/i);
-  if (vMatch) return `pin-${vMatch[1]}`;
-  return fallbackId || `pin-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+const TARGET_VIDEOS_PER_LINK = 50;
+
+async function fetchGraphqlVideos(page, pinId, count = 200) {
+  return await page.evaluate(async (pid, cnt) => {
+    const csrf = (document.cookie.match(/csrftoken=([^;]+)/) || [])[1] || '';
+    try {
+      const r = await fetch('/_/graphql/', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-CSRFToken': csrf,
+          'X-Pinterest-AppState': 'active',
+          'X-Pinterest-GraphQL-Name': 'GatedCloseupRelatedPinsFeedQuery',
+          'X-Pinterest-Source-Url': `/pin/${pid}/`
+        },
+        body: JSON.stringify({
+          queryHash: '22d4b5f01f07c1be71875fc3555a98a630cb701ea7090b818d4dc456325515e6',
+          variables: { pinId: pid, count: cnt }
+        })
+      });
+      const d = await r.json();
+      const edges = d?.data?.v3RelatedPinsForPinSeoQuery?.data?.connection?.edges || [];
+      const videos = [];
+
+      for (const edge of edges) {
+        const node = edge?.node;
+        if (!node || !node.videos || !node.videos.videoList) continue;
+
+        const vList = node.videos.videoList;
+        const vObj = vList.V_720P || vList.V_EXP7 || vList.V_HLSV4 || Object.values(vList)[0];
+        const vUrl = vObj ? vObj.url : null;
+        if (!vUrl) continue;
+
+        const pId = String(node.entityId || node.id);
+        const thumb = node.images_736x?.url || node.images_474x?.url || (node.images_orig ? Object.values(node.images_orig)[0] : '');
+        const title = node.title || node.grid_title || 'Pinterest Reels';
+
+        videos.push({
+          pinId: pId,
+          pin_url: `https://tr.pinterest.com/pin/${pId}/`,
+          pin_title: title,
+          video_url: vUrl,
+          thumbnail_url: thumb,
+        });
+      }
+
+      return videos;
+    } catch (e) {
+      return [];
+    }
+  }, pinId, count);
 }
 
 async function scrapeAndSavePins(urls) {
@@ -75,34 +122,48 @@ async function scrapeAndSavePins(urls) {
   const page = await browser.newPage();
   await page.setViewport({ width: 1280, height: 900 });
 
-  let totalSaved = 0;
+  // 1. Verilen tüm linkleri kalıcı havuza kaydet
+  try {
+    const cleanUrls = urls.map(u => u.trim()).filter(u => u.includes('pinterest.com/pin/'));
+    await db.collection('system_settings').doc('pinterest_saved_urls').set({
+      urls: cleanUrls,
+      updated_at: new Date().toISOString()
+    }, { merge: true });
+    console.log(`💾 ${cleanUrls.length} adet Pinterest bağlantısı sistem havuzuna kalıcı kaydedildi.`);
+  } catch (err) {
+    console.warn('Havuz kayıt uyarısı:', err.message);
+  }
 
-  for (const rawUrl of urls) {
+  let grandTotalSaved = 0;
+
+  for (let idx = 0; idx < urls.length; idx++) {
+    const rawUrl = urls[idx];
     const pinId = extractPinId(rawUrl);
     if (!pinId) {
-      console.warn('⚠️ Geçersiz Pinterest linki atlandı:', rawUrl);
+      console.warn(`[${idx + 1}/${urls.length}] ⚠️ Geçersiz link atlandı:`, rawUrl);
       continue;
     }
 
     const pinUrl = `https://tr.pinterest.com/pin/${pinId}/`;
-    console.log(`\n📌 Taranıyor: ${pinUrl}`);
+    console.log(`\n============================================================`);
+    console.log(`📍 [${idx + 1}/${urls.length}] İşleniyor: ${pinUrl}`);
+    console.log(`🎯 Hedef: En az ${TARGET_VIDEOS_PER_LINK} video`);
 
     try {
       await page.goto(pinUrl, { waitUntil: 'domcontentloaded', timeout: 30000 });
       await new Promise(r => setTimeout(r, 2000));
 
-      // 1. Ana pindeki videoyu ve bilgileri çıkar
+      const collectedVideos = new Map();
+
+      // 1. Ana pindeki video
       const mainPinData = await page.evaluate(() => {
         let title = document.title || 'Pinterest Video';
         title = title.replace(/\s*\|\s*Pinterest.*$/i, '').trim();
 
         let videoUrl = '';
         const videoEl = document.querySelector('video');
-        if (videoEl && videoEl.src) {
-          videoUrl = videoEl.src;
-        }
+        if (videoEl && videoEl.src) videoUrl = videoEl.src;
 
-        // Script etiketlerinden video URL arama
         if (!videoUrl) {
           for (const s of Array.from(document.querySelectorAll('script'))) {
             const text = s.textContent || '';
@@ -118,10 +179,8 @@ async function scrapeAndSavePins(urls) {
         return { title, videoUrl, thumb };
       });
 
-      const itemsToSave = [];
-
       if (mainPinData.videoUrl) {
-        itemsToSave.push({
+        collectedVideos.set(pinId, {
           id: `pin-${pinId}`,
           pin_url: pinUrl,
           pin_title: mainPinData.title,
@@ -129,63 +188,57 @@ async function scrapeAndSavePins(urls) {
           thumbnail_url: mainPinData.thumb,
           is_main: true
         });
+        console.log(`🎥 Ana Pin Videosu eklendi: "${mainPinData.title.slice(0, 40)}"`);
       }
 
-      // 2. Benzer videoları GraphQL ile çek (count: 150)
-      console.log('🔍 Benzer video önerileri GraphQL ile sorgulanıyor...');
-      const gqlRes = await page.evaluate(async (pid) => {
-        const csrf = (document.cookie.match(/csrftoken=([^;]+)/) || [])[1] || '';
-        try {
-          const r = await fetch('/_/graphql/', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'X-CSRFToken': csrf,
-              'X-Pinterest-AppState': 'active',
-              'X-Pinterest-GraphQL-Name': 'GatedCloseupRelatedPinsFeedQuery',
-              'X-Pinterest-Source-Url': `/pin/${pid}/`
-            },
-            body: JSON.stringify({
-              queryHash: '22d4b5f01f07c1be71875fc3555a98a630cb701ea7090b818d4dc456325515e6',
-              variables: { pinId: pid, count: 150 }
-            })
+      // 2. Ana pinden önerilen videoları çek
+      console.log('🔍 Öneri akışı sorgulanıyor...');
+      const firstBatch = await fetchGraphqlVideos(page, pinId, 200);
+      for (const v of firstBatch) {
+        if (!collectedVideos.has(v.pinId)) {
+          collectedVideos.set(v.pinId, {
+            id: `pin-${v.pinId}`,
+            pin_url: v.pin_url,
+            pin_title: v.pin_title,
+            video_url: v.video_url,
+            thumbnail_url: v.thumbnail_url,
+            is_main: false
           });
-          return await r.json();
-        } catch (e) {
-          return { error: e.message };
         }
-      }, pinId);
+      }
+      console.log(`   ➜ 1. Turda toplanan video sayısı: ${collectedVideos.size}`);
 
-      const edges = gqlRes?.data?.v3RelatedPinsForPinSeoQuery?.data?.connection?.edges || [];
-      console.log(`📊 Toplam öneri pin sayısı: ${edges.length}`);
+      // 3. Eğer 50 videodan azsa, önerilen ilk videoların altındaki benzer videolarla 50'ye tamamla (Aynı tema)
+      if (collectedVideos.size < TARGET_VIDEOS_PER_LINK) {
+        const queue = Array.from(collectedVideos.values()).filter(v => !v.is_main);
+        for (const seed of queue) {
+          if (collectedVideos.size >= TARGET_VIDEOS_PER_LINK) break;
+          const seedId = extractPinId(seed.pin_url);
+          if (!seedId || seedId === pinId) continue;
 
-      for (const edge of edges) {
-        const node = edge?.node;
-        if (!node || !node.videos || !node.videos.videoList) continue;
-
-        const vList = node.videos.videoList;
-        // En yüksek kaliteli MP4 veya HLS/m3u8 seç
-        const vObj = vList.V_720P || vList.V_EXP7 || vList.V_HLSV4 || Object.values(vList)[0];
-        const vUrl = vObj ? vObj.url : null;
-        if (!vUrl) continue;
-
-        const pId = node.entityId || node.id;
-        const thumb = node.images_736x?.url || node.images_474x?.url || (node.images_orig ? Object.values(node.images_orig)[0] : '');
-        const title = node.title || node.grid_title || 'Pinterest Reels';
-
-        itemsToSave.push({
-          id: `pin-${pId}`,
-          pin_url: `https://tr.pinterest.com/pin/${pId}/`,
-          pin_title: title,
-          video_url: vUrl,
-          thumbnail_url: thumb,
-          is_main: false
-        });
+          console.log(`🔄 Tamamlama turu: Önerilen video (${seedId}) üzerinden ek videolar taranıyor...`);
+          const subBatch = await fetchGraphqlVideos(page, seedId, 200);
+          for (const sv of subBatch) {
+            if (!collectedVideos.has(sv.pinId)) {
+              collectedVideos.set(sv.pinId, {
+                id: `pin-${sv.pinId}`,
+                pin_url: sv.pin_url,
+                pin_title: sv.pin_title,
+                video_url: sv.video_url,
+                thumbnail_url: sv.thumbnail_url,
+                is_main: false
+              });
+            }
+            if (collectedVideos.size >= TARGET_VIDEOS_PER_LINK) break;
+          }
+          console.log(`   ➜ Güncel toplam: ${collectedVideos.size} video`);
+        }
       }
 
-      console.log(`🎬 Ayıklanan geçerli video sayısı: ${itemsToSave.length}`);
+      const itemsToSave = Array.from(collectedVideos.values());
+      console.log(`📦 Toplam ${itemsToSave.length} adet video Firestore veritabanına aktarılıyor...`);
 
-      // 3. Firestore'a doğrudan Ticari Kullanım Uygun ve Onaylı olarak kaydet
+      // 4. Firestore veritabanına toplu kayıt
       const now = new Date().toISOString();
       const batch = db.batch();
 
@@ -218,20 +271,17 @@ async function scrapeAndSavePins(urls) {
       }
 
       await batch.commit();
-      console.log(`✅ ${itemsToSave.length} adet video Firestore veritabanına başarıyla kaydedildi!`);
-      totalSaved += itemsToSave.length;
+      console.log(`✅ [Link ${idx + 1}] ${itemsToSave.length} adet video sisteme kaydedildi!`);
+      grandTotalSaved += itemsToSave.length;
 
-      // 4. Canlı VPS sunucusunun belleğini tetikle
+      // 5. VPS bellek önbelleğini senkronize et
       try {
         await fetch('http://193.111.78.197/api/pinterest/items', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ items: itemsToSave })
         });
-        console.log('📡 Canlı sunucu (193.111.78.197) anında güncellendi.');
-      } catch {
-        // Canlı sunucu API isteği opsiyoneldir, Firestore ortak olduğu için zaten yansır
-      }
+      } catch {}
 
     } catch (err) {
       console.error(`❌ Pin işlenirken hata oluştu (${pinUrl}):`, err.message);
@@ -239,15 +289,28 @@ async function scrapeAndSavePins(urls) {
   }
 
   await browser.close();
-  console.log(`\n🎉 TAMAMLANDI! Toplam ${totalSaved} adet video başarıyla sisteme aktarıldı.`);
-  console.log('🌐 Panelden görüntüleyin: http://193.111.78.197/dashboard/pinterest\n');
+  console.log(`\n============================================================`);
+  console.log(`🎉 TÜM İŞLEMLER TAMAMLANDI!`);
+  console.log(`🌟 Toplam ${grandTotalSaved} adet video başarıyla havuza eklendi.`);
+  console.log(`🌐 Canlı Panel: http://193.111.78.197/dashboard/pinterest`);
+  console.log(`============================================================\n`);
 }
 
-// Komut satırı argümanları
-const inputUrls = process.argv.slice(2).filter(u => u.includes('pinterest'));
+// Komut satırı argümanları veya varsayılan 10 link
+let inputUrls = process.argv.slice(2).filter(u => u.includes('pinterest'));
 if (inputUrls.length === 0) {
-  // Varsayılan test linki
-  inputUrls.push('https://tr.pinterest.com/pin/1083256516653451643/');
+  inputUrls = [
+    'https://tr.pinterest.com/pin/639933428324290533/',
+    'https://tr.pinterest.com/pin/602426887684719116/',
+    'https://tr.pinterest.com/pin/1137088605923397976/',
+    'https://tr.pinterest.com/pin/1083256516653451643/',
+    'https://tr.pinterest.com/pin/756815912407168232/',
+    'https://tr.pinterest.com/pin/1077978860818679332/',
+    'https://tr.pinterest.com/pin/1031254014699568853/',
+    'https://tr.pinterest.com/pin/915356693039596200/',
+    'https://tr.pinterest.com/pin/915356693035887713/',
+    'https://tr.pinterest.com/pin/915356693041562697/'
+  ];
 }
 
 scrapeAndSavePins(inputUrls).catch(console.error);

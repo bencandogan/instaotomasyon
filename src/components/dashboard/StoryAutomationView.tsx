@@ -419,13 +419,19 @@ export function StoryAutomationView({
             </div>
 
             {/* Phone Bezel */}
-            <div className="relative aspect-[9/16] w-full rounded-[38px] border-[6px] border-zinc-800 bg-black overflow-hidden shadow-2xl flex flex-col justify-between">
+            <div className="relative aspect-[9/16] w-full rounded-[38px] border-[6px] border-zinc-800 bg-zinc-950 overflow-hidden shadow-2xl flex flex-col justify-between">
               {/* Story Background Image */}
-              <img
-                src={storyImageUrl}
-                alt="Story Preview"
-                className="absolute inset-0 w-full h-full object-cover"
-              />
+              {storyImageUrl && (
+                <img
+                  src={encodeURI(storyImageUrl).replace(/%25/g, '%')}
+                  alt="Story Preview"
+                  className="absolute inset-0 w-full h-full object-cover"
+                  onError={(e) => {
+                    // Fallback if image fails
+                    console.warn('Story image load failed, trying raw:', storyImageUrl);
+                  }}
+                />
+              )}
 
               {/* Instagram Story Gradient Vignette */}
               <div className="absolute inset-0 bg-gradient-to-b from-black/60 via-transparent to-black/70 pointer-events-none" />

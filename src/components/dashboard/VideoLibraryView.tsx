@@ -114,18 +114,25 @@ function ReelsVideoPlayer({
     }
   };
 
-  // Dinamik Altyazı Listesi (Her video için tamamen özgün ve kesintisiz)
+  // Dinamik Altyazı Listesi (Uzun videolarda yazılar acele etmez, rahat okunacak hızda dağıtılır)
   const effectiveDuration = duration > 0 ? duration : (video.durationSeconds || 12);
   const subtitlesList = React.useMemo(() => {
-    if (video.turkishSubtitles && video.turkishSubtitles.length > 0) {
-      return video.turkishSubtitles;
-    }
-    const d = effectiveDuration;
-    return [
-      { start: 0, end: Math.min(3.5, d * 0.3), text: 'Eşsiz bir aşk hikayesinin ilk adımı!' },
-      { start: Math.min(3.5, d * 0.3), end: Math.min(8.0, d * 0.7), text: 'Doğru insanla bir ömür yürümek kalbe sonsuz huzur verir.' },
-      { start: Math.min(8.0, d * 0.7), end: Math.max(d - 3.5, d * 0.8), text: 'Sen de kalbindeki insanı bulmak için adım at 💍' },
-    ];
+    const rawSubs = (video.turkishSubtitles && video.turkishSubtitles.length > 0)
+      ? video.turkishSubtitles
+      : [
+          { text: 'Eşsiz bir aşk hikayesinin ilk adımı!' },
+          { text: 'Doğru insanla bir ömür yürümek kalbe sonsuz huzur verir.' },
+          { text: 'Sen de kalbindeki insanı bulmak için adım at 💍' },
+        ];
+
+    // Altyazıları outro öncesindeki sürenin tamamına eşit ve rahat okunacak hızda yay
+    const contentDuration = Math.max(4, effectiveDuration - 3.5);
+    const step = contentDuration / rawSubs.length;
+    return rawSubs.map((s, idx) => ({
+      start: idx * step,
+      end: (idx + 1) * step,
+      text: s.text,
+    }));
   }, [video, effectiveDuration]);
 
   // Aktif Altyazı ve Outro (Reklam Sonu) Kontrolü
@@ -186,7 +193,32 @@ function ReelsVideoPlayer({
           <span className="font-medium">{musicActive ? '🎵 Romantik Melodi' : 'Müzik: Kapalı'}</span>
         </div>
 
-        {/* Katman 3: Modern Instagram / TikTok Tarzı Türkçe Altyazı */}
+        {/* Katman 3: Video İçi Sabit Reklam Rozeti (Kullanıcı erken çıksa bile reklamı ve CTA'yı kesin görür) */}
+        {!isOutro && (
+          <div className="absolute top-12 left-3 right-3 z-20 flex items-center justify-center pointer-events-none">
+            <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-black/70 backdrop-blur-md border border-rose-500/40 text-white shadow-xl">
+              <span className="text-rose-400 text-xs animate-bounce">💍</span>
+              <span className="text-[11px] font-semibold tracking-tight text-zinc-100">
+                Evlilik İlanları • <span className="text-amber-300 font-bold">📲 Profildeki Linkten İndir</span>
+              </span>
+            </div>
+          </div>
+        )}
+
+        {/* Katman 4: Video Ortası Özel Çıkartma Reklamı (Videonun %35 ile %75 arasında beliren dikkat çekici CTA) */}
+        {!isOutro && currentTime >= effectiveDuration * 0.35 && currentTime <= effectiveDuration * 0.75 && (
+          <div className="absolute bottom-36 left-4 right-4 z-20 flex justify-center text-center pointer-events-none">
+            <div className="bg-gradient-to-r from-rose-950/95 via-black/95 to-rose-950/95 border border-amber-400/50 px-4 py-2.5 rounded-2xl shadow-2xl backdrop-blur-md flex items-center gap-2.5">
+              <span className="text-lg">✨</span>
+              <div className="text-left">
+                <p className="text-[11px] font-bold text-white leading-tight">Ciddi düşünen eş adayları seni bekliyor</p>
+                <p className="text-[10px] text-amber-300 font-medium">Profildeki bağlantıdan hemen ücretsiz katıl 💍</p>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Katman 5: Modern Instagram / TikTok Tarzı Türkçe Altyazı */}
         {activeSub && !isOutro && (
           <div className="absolute bottom-20 left-4 right-4 z-20 flex justify-center text-center pointer-events-none transition-all duration-300">
             <div className="bg-black/75 backdrop-blur-md px-5 py-2.5 rounded-2xl border border-white/15 shadow-2xl max-w-[90%] animate-in fade-in zoom-in-95 duration-200">
@@ -197,7 +229,7 @@ function ReelsVideoPlayer({
           </div>
         )}
 
-        {/* Katman 4: Otomatik Reklam Sonu (Outro Kartı - Son 3.5 Saniye) */}
+        {/* Katman 6: Otomatik Reklam Sonu (Outro Kartı - Son 3.5 Saniye) */}
         {isOutro && (
           <div className="absolute inset-0 z-30 bg-gradient-to-b from-black/95 via-rose-950/90 to-black/95 flex flex-col items-center justify-center p-6 text-center animate-in fade-in duration-300 pointer-events-none">
             <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-rose-500 to-pink-500 flex items-center justify-center text-2xl shadow-xl mb-3 border border-white/20">
