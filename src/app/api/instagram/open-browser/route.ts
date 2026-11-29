@@ -7,7 +7,7 @@ export async function POST(req: Request) {
   try {
     const body = await req.json().catch(() => ({}));
     const accountId = body.accountId || 'acc-main';
-    const profileDir = `/var/www/instaotomasyon/browser_profiles/${accountId}`;
+    const profileDir = `/var/insta_browser_profiles/${accountId}`;
 
     if (!fs.existsSync(profileDir)) {
       fs.mkdirSync(profileDir, { recursive: true });

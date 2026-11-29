@@ -59,7 +59,7 @@ async function updateAll() {
     hasReelsPermission: true,
     hasInsightsPermission: true,
     isDefault: true,
-    browserProfilePath: '/var/www/instaotomasyon/browser_profiles/acc-main',
+    browserProfilePath: '/var/insta_browser_profiles/acc-main',
     browserLoginVerified: true,
     lastVerifiedAt: now,
     brandSettings: {
@@ -130,7 +130,7 @@ Version=1.0
 Type=Application
 Name=Instagram - Evlilik İlanları (@evlilik.ilanlari.apps)
 Comment=Izole Instagram Profili (acc-main - Port 9222)
-Exec=/usr/bin/google-chrome --user-data-dir=/var/www/instaotomasyon/browser_profiles/acc-main --no-sandbox --disable-dev-shm-usage --remote-debugging-port=9222 --window-size=1280,900 https://www.instagram.com/
+Exec=/usr/bin/google-chrome --user-data-dir=/var/insta_browser_profiles/acc-main --no-sandbox --disable-dev-shm-usage --remote-debugging-port=9222 --window-size=1280,900 https://www.instagram.com/
 Icon=google-chrome
 Terminal=false
 StartupNotify=true

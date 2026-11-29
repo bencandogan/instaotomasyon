@@ -13,7 +13,7 @@ async function run() {
     isConnected: true,
     isTestMode: false,
     instagramAccountId: '70627299746',
-    browserProfilePath: '/var/www/instaotomasyon/browser_profiles/acc-main',
+    browserProfilePath: '/var/insta_browser_profiles/acc-main',
     browserLoginVerified: true,
     hasReelsPermission: true,
     hasInsightsPermission: true,

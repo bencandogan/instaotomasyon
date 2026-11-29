@@ -12,7 +12,7 @@ const db = getFirestore();
 
 async function syncShortcuts() {
   const desktopDir = '/root/Desktop';
-  const profilesBaseDir = '/var/www/instaotomasyon/browser_profiles';
+  const profilesBaseDir = '/var/insta_browser_profiles';
 
   if (!fs.existsSync(profilesBaseDir)) {
     fs.mkdirSync(profilesBaseDir, { recursive: true });

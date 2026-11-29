@@ -5,7 +5,7 @@ async function detect() {
   const browser = await puppeteer.launch({
     executablePath: '/usr/bin/google-chrome',
     headless: 'new',
-    userDataDir: '/var/www/instaotomasyon/browser_profiles/acc-main',
+    userDataDir: '/var/insta_browser_profiles/acc-main',
     args: ['--no-sandbox', '--disable-dev-shm-usage', '--window-size=1280,900']
   });
 
