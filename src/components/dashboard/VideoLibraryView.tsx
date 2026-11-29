@@ -418,6 +418,19 @@ export function VideoLibraryView({
   const [queueTime, setQueueTime] = useState<string>('18:00');
   const [queueLabel, setQueueLabel] = useState<string>('Akşam Slotu');
 
+  // Escape tuşu ile video ve düzenleme pencerelerini anında kapatma
+  React.useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setActivePlayingVideo(null);
+        setEditingVideo(null);
+        setQueueModalVideo(null);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
+
   const filteredVideos = videos.filter((v) => {
     if (filterCategory !== 'all' && v.categoryKey !== filterCategory) return false;
     if (filterStatus !== 'all' && v.status !== filterStatus) return false;
@@ -667,17 +680,29 @@ export function VideoLibraryView({
           onClick={(e) => {
             if (e.target === e.currentTarget) setActivePlayingVideo(null);
           }}
-          className="fixed inset-0 z-[99999] bg-black/85 backdrop-blur-md flex items-center justify-center p-2 sm:p-4 overflow-y-auto"
+          className="fixed inset-0 z-[99999] bg-black/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 overflow-y-auto"
         >
-          <div className="relative bg-zinc-900 border border-zinc-700 rounded-2xl max-w-[320px] w-full flex flex-col shadow-2xl overflow-hidden my-auto max-h-[92vh]">
+          {/* Unmissable Floating Close Button (Top-Right) */}
+          <button
+            type="button"
+            onClick={() => setActivePlayingVideo(null)}
+            className="fixed top-4 right-4 z-[100000] px-3.5 py-2 rounded-full bg-zinc-800/95 hover:bg-rose-600 text-white border border-zinc-600 shadow-2xl flex items-center gap-1.5 text-xs font-semibold backdrop-blur-md transition cursor-pointer"
+            title="Kapat (ESC)"
+          >
+            <X className="w-4 h-4" />
+            <span>Kapat</span>
+          </button>
+
+          <div className="relative bg-zinc-900 border border-zinc-700 rounded-2xl max-w-[320px] sm:max-w-[340px] w-full flex flex-col shadow-2xl overflow-hidden my-auto max-h-[85vh]">
             {/* Header */}
-            <div className="px-3.5 py-2.5 border-b border-zinc-800 bg-zinc-950/90 flex items-center justify-between shrink-0">
-              <h3 className="text-xs font-semibold text-white truncate max-w-[240px]">
+            <div className="px-3.5 py-2.5 border-b border-zinc-800 bg-zinc-950/95 flex items-center justify-between shrink-0">
+              <h3 className="text-xs font-semibold text-white truncate max-w-[220px]">
                 {activePlayingVideo.title}
               </h3>
               <button
+                type="button"
                 onClick={() => setActivePlayingVideo(null)}
-                className="p-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-400 hover:text-white transition cursor-pointer"
+                className="p-1.5 rounded-lg bg-zinc-800 hover:bg-rose-600 text-zinc-300 hover:text-white transition cursor-pointer flex items-center justify-center"
                 title="Kapat"
               >
                 <X className="w-4 h-4" />
@@ -686,7 +711,7 @@ export function VideoLibraryView({
 
             {/* Video Body */}
             <div className="relative bg-black flex items-center justify-center overflow-hidden flex-1 min-h-0">
-              <div className="w-full aspect-[9/16] max-h-[calc(92vh-95px)] relative flex items-center justify-center">
+              <div className="w-full aspect-[9/16] max-h-[calc(85vh-105px)] relative flex items-center justify-center">
                 <ReelsVideoPlayer video={activePlayingVideo} brandSettings={currentBrandSettings} />
               </div>
             </div>
@@ -705,6 +730,7 @@ export function VideoLibraryView({
               </a>
 
               <button
+                type="button"
                 onClick={() => {
                   setEditingVideo(activePlayingVideo);
                   setActivePlayingVideo(null);
@@ -716,8 +742,9 @@ export function VideoLibraryView({
               </button>
 
               <button
+                type="button"
                 onClick={() => setActivePlayingVideo(null)}
-                className="py-2 px-2.5 rounded-xl bg-zinc-800/80 hover:bg-zinc-700 text-zinc-400 hover:text-white text-[11px] transition cursor-pointer"
+                className="py-2 px-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 hover:text-white text-[11px] font-medium transition cursor-pointer"
               >
                 Kapat
               </button>

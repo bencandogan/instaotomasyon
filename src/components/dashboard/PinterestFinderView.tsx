@@ -323,6 +323,20 @@ export function PinterestFinderView({
   const [filterAge, setFilterAge] = useState<string>('all');
   const [filterFavorite, setFilterFavorite] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
+  // Escape tuşu ile tüm modalları kapatma desteği
+  React.useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setActiveVideoItem(null);
+        setSimilarModalItem(null);
+        setShowImportModal(false);
+        setShowSnippetModal(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
+
   const [searchTerm, setSearchTerm] = useState('');
 
   // Modals State
@@ -1123,15 +1137,39 @@ export function PinterestFinderView({
 
       {/* Video Preview Modal */}
       {activeVideoItem && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
-          <div className="relative bg-zinc-900 border border-zinc-800 rounded-2xl max-w-sm w-full overflow-hidden shadow-2xl">
-            <div className="p-3 border-b border-zinc-800 flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-white truncate">{activeVideoItem.pin_title}</h3>
-              <button onClick={() => setActiveVideoItem(null)} className="p-1 text-zinc-400 hover:text-white">
-                <X className="w-5 h-5" />
+        <div
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setActiveVideoItem(null);
+          }}
+          className="fixed inset-0 z-[99999] bg-black/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 overflow-y-auto"
+        >
+          {/* Unmissable Floating Close Button (Top-Right) */}
+          <button
+            type="button"
+            onClick={() => setActiveVideoItem(null)}
+            className="fixed top-4 right-4 z-[100000] px-3.5 py-2 rounded-full bg-zinc-800/95 hover:bg-rose-600 text-white border border-zinc-600 shadow-2xl flex items-center gap-1.5 text-xs font-semibold backdrop-blur-md transition cursor-pointer"
+            title="Kapat (ESC)"
+          >
+            <X className="w-4 h-4" />
+            <span>Kapat</span>
+          </button>
+
+          <div className="relative bg-zinc-900 border border-zinc-700 rounded-2xl max-w-[320px] sm:max-w-[340px] w-full flex flex-col shadow-2xl overflow-hidden my-auto max-h-[85vh]">
+            <div className="px-3.5 py-2.5 border-b border-zinc-800 bg-zinc-950/95 flex items-center justify-between shrink-0">
+              <h3 className="text-xs font-semibold text-white truncate max-w-[220px]">
+                {activeVideoItem.pin_title}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setActiveVideoItem(null)}
+                className="p-1.5 rounded-lg bg-zinc-800 hover:bg-rose-600 text-zinc-300 hover:text-white transition cursor-pointer"
+                title="Kapat"
+              >
+                <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="relative aspect-[9/16] bg-black">
+
+            <div className="relative bg-black flex items-center justify-center overflow-hidden flex-1 min-h-0 aspect-[9/16] max-h-[calc(85vh-105px)]">
               {activeVideoItem.video_url ? (
                 <PinterestVideoPlayer
                   src={activeVideoItem.video_url}
@@ -1141,17 +1179,26 @@ export function PinterestFinderView({
                 <img src={activeVideoItem.thumbnail_url} alt="" className="w-full h-full object-contain" />
               )}
             </div>
-            <div className="p-3 border-t border-zinc-800 flex justify-end">
+
+            <div className="p-2.5 border-t border-zinc-800 flex items-center justify-between gap-2 bg-zinc-950 shrink-0">
               <button
+                type="button"
                 onClick={() => {
                   onConvertToReels(activeVideoItem);
                   setActiveVideoItem(null);
                 }}
                 disabled={isLoading}
-                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-xs font-semibold text-white transition flex items-center gap-1.5"
+                className="flex-1 px-3 py-2 rounded-xl bg-gradient-to-r from-rose-600 to-pink-600 hover:from-rose-500 hover:to-pink-500 text-xs font-semibold text-white transition flex items-center justify-center gap-1.5 shadow-sm cursor-pointer"
               >
                 <Film className="w-3.5 h-3.5" />
                 <span>Bu Videoyu Reels Yap</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveVideoItem(null)}
+                className="px-3 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 hover:text-white text-xs font-medium transition cursor-pointer"
+              >
+                Kapat
               </button>
             </div>
           </div>
