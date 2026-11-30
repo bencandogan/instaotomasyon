@@ -8,6 +8,7 @@ import { PlatformRepository } from '../store/repository';
 import { getAccountDebugPort } from '@/app/api/instagram/open-browser/route';
 import { RomanticCaptionGenerator } from './romanticCaptionGenerator';
 import { FFmpegMontageService, MontageSub } from './ffmpegMontageService';
+import { MultiPlatformPublisher } from './multiPlatformPublisher';
 
 async function checkUrlHead(u: string): Promise<boolean> {
   return new Promise((resolve) => {
@@ -150,12 +151,13 @@ export class BrowserPublisher {
     accountId: string;
     videoUrl: string;
     caption: string;
+    title?: string;
     hashtags?: string[];
     subtitles?: MontageSub[];
     brandName?: string;
     skipMontage?: boolean;
   }): Promise<{ success: boolean; permalink?: string; error?: string }> {
-    const { accountId, videoUrl, caption, hashtags = [], subtitles = [], brandName, skipMontage = false } = params;
+    const { accountId, videoUrl, caption, title, hashtags = [], subtitles = [], brandName, skipMontage = false } = params;
     const { browser, isConnected } = await this.getBrowser(accountId);
     let page: Page | null = null;
     let tempVideoPath: string | null = null;
@@ -420,6 +422,21 @@ export class BrowserPublisher {
         `Reels videosu tarayıcı oturumu üzerinden başarıyla yayınlandı (${accountId})`,
         { accountId, caption: fullCaption.substring(0, 80) }
       );
+
+      // 4. Çapraz Platform Dağıtımı (YouTube Shorts, TikTok, Facebook Sayfası)
+      // NOT: Instagram paylaşımı tamamlandıktan sonra çalışır, Instagram sürecini kesinlikle bozmaz veya engellemez.
+      if (tempVideoPath && fs.existsSync(/*turbopackIgnore: true*/ tempVideoPath)) {
+        try {
+          console.log(`[MULTI_PLATFORM] Diğer platformlara (YouTube Shorts, TikTok, Facebook Sayfası) eş zamanlı dağıtım başlatılıyor...`);
+          await MultiPlatformPublisher.broadcastToAll({
+            videoPath: tempVideoPath,
+            title: title || 'Evlilik İlanları Türkiye Uygulaması',
+            caption: fullCaption,
+          });
+        } catch (crossErr) {
+          console.error(`[MULTI_PLATFORM_ERROR] Çapraz paylaşım hatası (Instagram akışı kesinlikle etkilenmedi):`, crossErr);
+        }
+      }
 
       return { success: true, permalink };
     } catch (err: unknown) {

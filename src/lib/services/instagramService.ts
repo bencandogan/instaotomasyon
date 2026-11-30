@@ -272,6 +272,7 @@ export class InstagramService {
           accountId: activeAccount?.id || 'acc-main',
           videoUrl: video.videoUrl,
           caption: video.caption,
+          title: video.title,
           hashtags: video.hashtags,
           subtitles: video.turkishSubtitles,
         });
