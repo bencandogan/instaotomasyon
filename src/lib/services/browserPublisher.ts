@@ -145,6 +145,37 @@ export class BrowserPublisher {
   }
 
   /**
+   * İnsansı Organik Gezinme Simülasyonu
+   * Instagram'ın bot algılama filtrelerini aşmak için ana sayfada insansı kaydırma ve duraklamalar yapar.
+   */
+  private static async simulateHumanBrowsing(page: Page): Promise<void> {
+    try {
+      console.log('[HUMAN_SIM] Organik gezinme simülasyonu başlatılıyor...');
+      for (let i = 0; i < 3; i++) {
+        const scrollDistance = Math.floor(Math.random() * 350) + 200;
+        await page.evaluate((dist) => {
+          window.scrollBy({ top: dist, behavior: 'smooth' });
+        }, scrollDistance);
+        
+        const x = Math.floor(Math.random() * 500) + 200;
+        const y = Math.floor(Math.random() * 350) + 200;
+        await page.mouse.move(x, y, { steps: 8 });
+
+        const delay = Math.floor(Math.random() * 2000) + 1500;
+        await new Promise((r) => setTimeout(r, delay));
+      }
+
+      await page.evaluate(() => {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      });
+      await new Promise((r) => setTimeout(r, 2000));
+      console.log('[HUMAN_SIM] Organik gezinme tamamlandı, hesap güvenliği sağlandı.');
+    } catch (e: any) {
+      console.warn('[HUMAN_SIM_WARN] Gezinme simülasyonu uyarısı:', e.message);
+    }
+  }
+
+  /**
    * Tarayıcı oturumu üzerinden Reels videosu paylaşır
    */
   static async publishReel(params: {
@@ -162,6 +193,7 @@ export class BrowserPublisher {
     let page: Page | null = null;
     let tempVideoPath: string | null = null;
     let rawDownloadedPath: string | null = null;
+    let permalink: string | undefined = undefined;
 
     try {
       // 1. Saf aşk şiiri ve güzel söz hazırla (Sıfır reklam, sıfır hashtag, tamamen edebi ve organik)
@@ -214,16 +246,35 @@ export class BrowserPublisher {
         // Zaten Instagram'daysa hızlıca ana sayfaya git
         await page.goto('https://www.instagram.com/', { waitUntil: 'domcontentloaded', timeout: 20000 }).catch(() => {});
       }
-      await new Promise((r) => setTimeout(r, 2000));
+      await new Promise((r) => setTimeout(r, 2500));
 
-      // "New post" / "Create" / "Oluştur" butonunu ara
-      const newPostSvg = await page.$(
-        'svg[aria-label="New post"], svg[aria-label="Create"], svg[aria-label="Yeni gönderi"], svg[aria-label="Oluştur"]'
-      );
+      const currentUrl = page.url();
+      const isSuspendedOrCheckpoint =
+        currentUrl.includes('/suspended') ||
+        currentUrl.includes('/checkpoint') ||
+        currentUrl.includes('/challenge');
 
-      if (!newPostSvg) {
-        throw new Error('Instagram sayfasında "Yeni Gönderi Oluştur" butonu bulunamadı. Lütfen oturumun açık olduğundan emin olun.');
-      }
+      if (isSuspendedOrCheckpoint) {
+        console.warn(`[BROWSER_PUBLISH_WARNING] Instagram hesabı inceleme/itiraz altında (${currentUrl}). Instagram paylaşımı hesap güvenliği için ertelendi.`);
+        await PlatformRepository.log(
+          'WARN',
+          'INSTAGRAM',
+          'INSTAGRAM_UNDER_APPEAL',
+          `Instagram hesabı şu anda itiraz/inceleme aşamasında (${currentUrl}). Hesap güvenliği için Instagram adımı pas geçildi, diğer platformlara dağıtım devam ediyor.`,
+          { currentUrl }
+        );
+      } else {
+        // İnsansı Organik Gezinme Simülasyonu
+        await this.simulateHumanBrowsing(page);
+
+        // "New post" / "Create" / "Oluştur" butonunu ara
+        const newPostSvg = await page.$(
+          'svg[aria-label="New post"], svg[aria-label="Create"], svg[aria-label="Yeni gönderi"], svg[aria-label="Oluştur"]'
+        );
+
+        if (!newPostSvg) {
+          throw new Error('Instagram sayfasında "Yeni Gönderi Oluştur" butonu bulunamadı. Lütfen oturumun açık olduğundan emin olun.');
+        }
 
       // Butona tıkla (Oluştur / Create menüsü)
       await page.evaluate((el) => {
@@ -428,7 +479,7 @@ export class BrowserPublisher {
         throw new Error('Reels video paylaşımı Instagram tarafından onaylanamadı.');
       }
 
-      const permalink = `https://www.instagram.com/`;
+      permalink = `https://www.instagram.com/`;
 
       await PlatformRepository.log(
         'INFO',
@@ -437,6 +488,7 @@ export class BrowserPublisher {
         `Reels videosu tarayıcı oturumu üzerinden başarıyla yayınlandı (${accountId})`,
         { accountId, caption: fullCaption.substring(0, 80) }
       );
+    } // End of !isSuspendedOrCheckpoint
 
       // 4. Çapraz Platform Dağıtımı (YouTube Shorts, TikTok, Facebook Sayfası)
       // NOT: Instagram paylaşımı tamamlandıktan sonra çalışır, Instagram sürecini kesinlikle bozmaz veya engellemez.
