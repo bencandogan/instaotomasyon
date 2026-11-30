@@ -1,6 +1,7 @@
 import { PlatformRepository } from '@/lib/store/repository';
 import { InstagramService } from '@/lib/services/instagramService';
 import { PinterestService } from '@/lib/services/pinterestService';
+import { TrendingMusicService } from '@/lib/services/trendingMusicService';
 import { PublishQueueItem, GeneratedVideo, StoryAutomationSettings } from '@/types';
 
 export interface AutopilotTickResult {
@@ -354,6 +355,19 @@ export class AutopilotService {
             messages.push(`Otomatik kuyruk doldurma hatası: ${msg}`);
           }
         }
+      }
+
+      // =========================================================================
+      // ADIM 4: HAFTALIK TREND MÜZİK HAVUZU KONTROLÜ (7 GÜNDE BİR YENİLEME)
+      // =========================================================================
+      try {
+        const musicCheck = await TrendingMusicService.ensureTrendingPool();
+        if (musicCheck.refreshed) {
+          messages.push(`Trend müzik havuzu yenilendi: ${musicCheck.totalTracks} popüler Türkçe parça hazırlandı.`);
+        }
+      } catch (musicErr: unknown) {
+        const mMsg = musicErr instanceof Error ? musicErr.message : String(musicErr);
+        console.warn(`[AUTOPILOT] Trend müzik havuz kontrolü: ${mMsg}`);
       }
 
       const finalQueue = await PlatformRepository.getQueue();

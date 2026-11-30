@@ -5,6 +5,7 @@ import fs from 'fs';
 import path from 'path';
 import { execSync } from 'child_process';
 import { downloadVideoToTemp } from './videoDownloadHelper';
+import { TrendingMusicService } from './trendingMusicService';
 
 export interface MontageSub {
   start?: number;
@@ -121,10 +122,9 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
       '/var/www/instaotomasyon/public/branding/outro_full.png',
     ]);
 
-    const audioPath = this.findFile([
-      path.join(process.cwd(), 'public', 'audio', 'romantic-bg.mp3'),
-      '/var/www/instaotomasyon/public/audio/romantic-bg.mp3',
-    ]);
+    const selectedMusic = TrendingMusicService.getRandomTrendingTrack();
+    const audioPath = selectedMusic.path;
+    console.log(`[FFMPEG_MONTAGE] Reels fon müziği seçildi: "${selectedMusic.artist} - ${selectedMusic.title}" (${audioPath})`);
 
     // Altyazı listesi hazırla
     const cleanSubs = subtitles.length > 0
