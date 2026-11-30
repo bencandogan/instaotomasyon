@@ -44,7 +44,7 @@ export async function POST(req: Request) {
 export async function PATCH(req: Request) {
   try {
     const body = await req.json();
-    const { id, scheduledTime, slotLabel, status } = body;
+    const { id, scheduledTime, slotLabel, status, attempts } = body;
 
     const queue = await PlatformRepository.getQueue();
     const item = queue.find((q) => q.id === id);
@@ -55,6 +55,7 @@ export async function PATCH(req: Request) {
     if (scheduledTime) item.scheduledTime = scheduledTime;
     if (slotLabel) item.slotLabel = slotLabel;
     if (status) item.status = status;
+    if (typeof attempts === 'number') item.attempts = attempts;
     item.updatedAt = new Date().toISOString();
 
     await PlatformRepository.saveQueueItem(item);

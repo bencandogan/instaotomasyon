@@ -79,13 +79,18 @@ export class MultiPlatformPublisher {
       await (fileInput as any).uploadFile(videoPath);
       await new Promise((r) => setTimeout(r, 8000));
 
-      // Fill Title
+      // Fill Title (Strict YouTube limit: max 100 characters. Keep <= 70 to never trigger "Başlığınız çok uzun" validation)
       console.log('[YOUTUBE_SHORTS] Başlık yazılıyor...');
-      const fullTitle = title.includes('#Shorts') ? title : `${title} #Shorts`;
+      let cleanTitle = (title || 'Aşk ve Huzur').replace(/[\r\n]+/g, ' ').replace(/\s+/g, ' ').trim();
+      if (cleanTitle.length > 70) {
+        cleanTitle = cleanTitle.substring(0, 70).trim();
+      }
+      const fullTitle = cleanTitle.includes('#Shorts') ? cleanTitle : `${cleanTitle} #Shorts`;
+
       try {
         const titleBox = await p.waitForSelector(
           '#title-textarea #textbox, [aria-label*="Add a title" i], #textbox[contenteditable="true"]',
-          { timeout: 10000 }
+          { timeout: 15000 }
         );
         if (titleBox) {
           await titleBox.click();
@@ -125,27 +130,33 @@ export class MultiPlatformPublisher {
       });
       await new Promise((r) => setTimeout(r, 2000));
 
-      // Step 1 -> Next
+      // Step 1 -> Next (wait until next-button is active)
       console.log('[YOUTUBE_SHORTS] İleri 1...');
+      try {
+        await p.waitForFunction(() => {
+          const btn = document.querySelector('#next-button');
+          return btn && !btn.hasAttribute('disabled') && btn.getAttribute('aria-disabled') !== 'true';
+        }, { timeout: 20000 });
+      } catch {}
       await p.evaluate(() => {
-        const nextBtn = document.querySelector('#next-button');
-        if (nextBtn) (nextBtn as HTMLElement).click();
+        const nextBtn = document.querySelector('#next-button') as HTMLElement;
+        if (nextBtn) nextBtn.click();
       });
       await new Promise((r) => setTimeout(r, 2500));
 
       // Step 2 -> Next
       console.log('[YOUTUBE_SHORTS] İleri 2...');
       await p.evaluate(() => {
-        const nextBtn = document.querySelector('#next-button');
-        if (nextBtn) (nextBtn as HTMLElement).click();
+        const nextBtn = document.querySelector('#next-button') as HTMLElement;
+        if (nextBtn) nextBtn.click();
       });
       await new Promise((r) => setTimeout(r, 2500));
 
-      // Step 3 -> Next
+      // Step 3 -> Next (Görünürlük)
       console.log('[YOUTUBE_SHORTS] İleri 3 (Görünürlük)...');
       await p.evaluate(() => {
-        const nextBtn = document.querySelector('#next-button');
-        if (nextBtn) (nextBtn as HTMLElement).click();
+        const nextBtn = document.querySelector('#next-button') as HTMLElement;
+        if (nextBtn) nextBtn.click();
       });
       await new Promise((r) => setTimeout(r, 3000));
 
@@ -154,27 +165,47 @@ export class MultiPlatformPublisher {
       await p.evaluate(() => {
         const publicRadio = document.querySelector(
           'tp-yt-paper-radio-button[name="PUBLIC"], [name="PUBLIC"]'
-        );
-        if (publicRadio) (publicRadio as HTMLElement).click();
+        ) as HTMLElement;
+        if (publicRadio) publicRadio.click();
       });
       await new Promise((r) => setTimeout(r, 2000));
 
-      // Click Done / Publish
+      // Click Done / Save
       console.log('[YOUTUBE_SHORTS] "Yayınla" butonuna tıklanıyor...');
       const published = await p.evaluate(() => {
-        const doneBtn = document.querySelector('#done-button');
+        const doneBtn = (document.querySelector('#done-button') ||
+          document.querySelector('#save-button') ||
+          document.querySelector('ytcp-button#save-button')) as HTMLElement;
         if (doneBtn) {
-          (doneBtn as HTMLElement).click();
+          doneBtn.click();
           return true;
         }
         return false;
       });
 
       if (!published) {
-        throw new Error('YouTube done-button bulunamadı');
+        throw new Error('YouTube done-button / save-button bulunamadı');
       }
 
-      await new Promise((r) => setTimeout(r, 6000));
+      // Wait until upload modal finishes or "Video yayınlandı" dialog appears
+      console.log('[YOUTUBE_SHORTS] Yayınlanma onayı bekleniyor...');
+      for (let i = 0; i < 20; i++) {
+        await new Promise((r) => setTimeout(r, 1000));
+        const isDone = await p.evaluate(() => {
+          const bodyText = document.body.innerText || '';
+          return (
+            bodyText.includes('Video yayınlandı') ||
+            bodyText.includes('Video published') ||
+            !!document.querySelector('ytcp-video-share-dialog')
+          );
+        });
+        if (isDone) {
+          console.log('[YOUTUBE_SHORTS] Video yayınlandı onayı alındı!');
+          break;
+        }
+      }
+
+      await new Promise((r) => setTimeout(r, 4000));
       console.log('[YOUTUBE_SHORTS] YouTube Shorts başarıyla yüklendi!');
 
       await PlatformRepository.log(
@@ -231,54 +262,83 @@ export class MultiPlatformPublisher {
       await (fileInput as any).uploadFile(videoPath);
       await new Promise((r) => setTimeout(r, 8000));
 
-      // Caption Box
-      console.log('[TIKTOK] Açıklama kutusu aranıyor...');
-      const editor = await p.$(
-        'div[contenteditable="true"], div.public-DraftEditor-content, div[role="textbox"]'
-      );
-      if (editor) {
-        await editor.click();
-        await p.keyboard.down('Control');
-        await p.keyboard.press('KeyA');
-        await p.keyboard.up('Control');
-        await p.keyboard.press('Backspace');
-        await p.keyboard.type(caption, { delay: 10 });
-      } else {
-        const ta = await p.$('textarea');
-        if (ta) {
-          await ta.click();
-          await p.keyboard.type(caption, { delay: 10 });
+      // Caption Editor (strip hashtags to avoid popup menu stealing focus)
+      console.log('[TIKTOK] Açıklama kutusu dolduruluyor...');
+      const cleanCaption = caption.replace(/#/g, '').trim();
+      const finalCaption = cleanCaption.length > 250 ? cleanCaption.substring(0, 250) : cleanCaption;
+
+      await p.evaluate((captionText) => {
+        const editor = document.querySelector('div[contenteditable="true"], div.public-DraftEditor-content') as HTMLElement;
+        if (editor) {
+          editor.focus();
+          const sel = window.getSelection();
+          if (sel) {
+            const range = document.createRange();
+            range.selectNodeContents(editor);
+            sel.removeAllRanges();
+            sel.addRange(range);
+          }
+          document.execCommand('delete', false);
+          document.execCommand('insertText', false, captionText);
         }
-      }
+      }, finalCaption);
       await new Promise((r) => setTimeout(r, 2000));
 
-      // Click "Post"
+      // Scroll Post button into view
       console.log('[TIKTOK] "Post / Yayınla" butonu aranıyor...');
-      const postClicked = await p.evaluate(() => {
-        const btns = Array.from(document.querySelectorAll('button, div[role="button"]'));
-        const b = btns.find((x) => {
-          const t = (x as HTMLElement).innerText?.trim();
-          return t === 'Post' || t === 'Yayınla' || t === 'Paylaş';
-        });
-        if (b) {
-          (b as HTMLElement).click();
-          return true;
-        }
-        return false;
-      });
+      const postBtn = await p.waitForSelector(
+        'button[data-e2e="post_video_button"], button.Button__root--type-primary',
+        { timeout: 15000 }
+      );
+      if (!postBtn) throw new Error('TikTok post_video_button bulunamadı');
 
-      if (!postClicked) {
-        throw new Error('TikTok Post/Yayınla butonu bulunamadı');
+      await postBtn.evaluate((b) => b.scrollIntoView({ behavior: 'instant', block: 'center' }));
+      await new Promise((r) => setTimeout(r, 1000));
+
+      console.log('[TIKTOK] Post butonuna tıklanıyor...');
+      await postBtn.click();
+      await new Promise((r) => setTimeout(r, 2000));
+
+      // Handle confirmation modal ("Continue to post?" / "Post now" / "Şimdi yayınla")
+      console.log('[TIKTOK] Olası onay modalları kontrol ediliyor...');
+      for (let i = 0; i < 15; i++) {
+        const modalClicked = await p.evaluate(() => {
+          const btns = Array.from(document.querySelectorAll('button, div[role="button"]'));
+          const modalBtn = btns.find((b) => {
+            const t = (b as HTMLElement).innerText?.trim();
+            return (
+              t === 'Post now' ||
+              t === 'Şimdi yayınla' ||
+              t === 'Continue to post' ||
+              t === 'Post anyway'
+            );
+          });
+          if (modalBtn) {
+            (modalBtn as HTMLElement).click();
+            return true;
+          }
+          return false;
+        });
+
+        if (modalClicked) {
+          console.log('[TIKTOK] "Post now" / "Şimdi yayınla" modal butonu onaylandı!');
+          break;
+        }
+
+        if (p.url().includes('/content') || p.url().includes('/manage')) {
+          break;
+        }
+        await new Promise((r) => setTimeout(r, 1000));
       }
 
-      await new Promise((r) => setTimeout(r, 8000));
+      await new Promise((r) => setTimeout(r, 10000));
       console.log('[TIKTOK] TikTok videosu başarıyla yüklendi!');
 
       await PlatformRepository.log(
         'INFO',
         'SYSTEM',
         'TIKTOK_PUBLISHED',
-        `TikTok videosu başarıyla yayınlandı: "${caption.substring(0, 50)}..."`
+        `TikTok videosu başarıyla yayınlandı: "${finalCaption.substring(0, 50)}..."`
       );
 
       return { success: true };
