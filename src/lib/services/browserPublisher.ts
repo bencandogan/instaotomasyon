@@ -225,11 +225,26 @@ export class BrowserPublisher {
         throw new Error('Instagram sayfasında "Yeni Gönderi Oluştur" butonu bulunamadı. Lütfen oturumun açık olduğundan emin olun.');
       }
 
-      // Butona tıkla
+      // Butona tıkla (Oluştur / Create menüsü)
       await page.evaluate((el) => {
         const parent = el.closest('button') || el.closest('a') || el.parentElement;
         parent?.click();
       }, newPostSvg);
+
+      await new Promise((r) => setTimeout(r, 1500));
+
+      // Eğer açılan popover menüde "Post" / "Gönderi" seçeneği varsa tıkla (Instagram yeni arayüzü)
+      await page.evaluate(() => {
+        const els = Array.from(document.querySelectorAll('span, div[role="button"], a, div'));
+        const postItem = els.find((e) => {
+          const t = (e as HTMLElement).innerText?.trim();
+          return t === 'Post' || t === 'Gönderi';
+        });
+        if (postItem) {
+          const clickTarget = postItem.closest('a') || postItem.closest('div[role="button"]') || postItem;
+          (clickTarget as HTMLElement).click();
+        }
+      });
 
       await new Promise((r) => setTimeout(r, 2000));
 

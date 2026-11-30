@@ -185,6 +185,11 @@ export class RomanticCaptionGenerator {
       .replace(/uygulamayı indir.*$/gim, '')
       .replace(/ücretsiz indir.*$/gim, '')
       .replace(/aramıza katıl.*$/gim, '')
+      .replace(/ailemize katıl.*$/gim, '')
+      .replace(/evlilik ilanları.*$/gim, '')
+      .replace(/evlilik ilanı ver.*$/gim, '')
+      .replace(/📲.*/gim, '')
+      .replace(/💍.*/gim, '')
       .trim();
 
     if (cleaned.length < 20) {
